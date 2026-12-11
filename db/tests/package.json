@@ -1,0 +1,16 @@
+{
+  "name": "mcq-schema-tests",
+  "private": true,
+  "type": "module",
+  "description": "Runs the V1, V2 and V3 schemas in PGlite (PostgreSQL 17 + pgvector + pgcrypto, in-process) and checks their guarantees. V3 tests are plain SQL in test_schema_v3.sql.",
+  "scripts": {
+    "test": "node test_schema_v1.mjs && node test_schema_v2.mjs && node run_sql_tests.mjs",
+    "test:v1": "node test_schema_v1.mjs",
+    "test:v2": "node test_schema_v2.mjs",
+    "test:v3": "node run_sql_tests.mjs",
+    "test:v2-on-v3": "node test_schema_v2.mjs ../schema_v3.sql ../roles_v3.sql"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.3.16"
+  }
+}

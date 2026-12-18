@@ -1,0 +1,467 @@
+
+openapi: 3.0.3
+
+info:
+  title: Medical MCQ Validation and RAG Generation API
+  description: API for medical MCQ ingestion, validation, retrieval, and generation.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8000
+    description: Local development server
+
+tags:
+  - name: Ingestion
+    description: Dataset ingestion operations
+  - name: Validation
+    description: Question validation operations
+  - name: Questions
+    description: Question retrieval operations
+  - name: Corrections
+    description: Correction suggestion operations
+  - name: Subjects
+    description: Subject and topic operations
+  - name: Generation
+    description: MCQ generation operations
+  - name: Jobs
+    description: Background job status operations
+
+
+paths:
+  /api/v1/ingestion:
+    post:
+      tags:
+        - Ingestion
+      summary: Submit a dataset for ingestion
+      description: Submits a dataset ingestion request for asynchronous processing.
+      operationId: submitIngestion
+      responses:
+        '202':
+          description: Ingestion job successfully queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - job_id
+                  - status
+                  - message
+                properties:
+                  job_id:
+                    type: integer
+                    format: int64
+                    example: 701
+                  status:
+                    type: string
+                    enum:
+                      - queued
+                    example: queued
+                  message:
+                    type: string
+                    example: The operation has been accepted for processing.
+        '409':
+          description: Conflicting workflow state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Controlled internal service failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  
+  /api/v1/jobs/{job_id}:
+    get:
+      tags:
+        - Jobs
+      summary: Retrieve background job status
+      description: Returns a safe summary of a background job.
+      operationId: getJobStatus
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          description: Unique background job identifier
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Job status retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - job_id
+                  - status
+                properties:
+                  job_id:
+                    type: integer
+                    format: int64
+                    example: 701
+                  status:
+                    type: string
+                    enum:
+                      - queued
+                      - running
+                      - succeeded
+                      - failed
+                      - cancelled
+                    example: running
+                  message:
+                    type: string
+                    example: Job is currently being processed.
+        '404':
+          description: Job not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Controlled internal service failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  
+  /api/v1/validation:
+    post:
+      tags:
+        - Validation
+      summary: Initiate question validation
+      description: Initiates asynchronous validation of eligible ingested questions. The exact request scope, batching policy, and response payload are pending clarification.
+      operationId: initiateValidation
+      responses:
+        '202':
+          description: Validation request accepted for asynchronous processing. Exact response payload is pending clarification.
+        '409':
+          description: Conflicting workflow state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Required dependency unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Controlled internal service failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  
+  /api/v1/questions/{question_id}/validation:
+    get:
+      tags:
+        - Validation
+      summary: Retrieve question validation results
+      description: Returns the validation information associated with a question.
+      operationId: getQuestionValidation
+      parameters:
+        - name: question_id
+          in: path
+          required: true
+          description: Unique question identifier
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Validation information retrieved successfully
+        '404':
+          description: Question or validation information not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Controlled internal service failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  
+  /api/v1/questions/{question_id}:
+    get:
+      tags:
+        - Questions
+      summary: Retrieve question details
+      description: Retrieves the details of a question using its unique identifier.
+      operationId: getQuestion
+      parameters:
+        - name: question_id
+          in: path
+          required: true
+          description: Unique question identifier
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Question retrieved successfully
+        '404':
+          description: Question not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Controlled internal service failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  
+  /api/v1/questions/{question_id}/corrections:
+    get:
+      tags:
+        - Corrections
+      summary: Retrieve corrections for a question
+      description: Retrieves correction suggestions associated with a specific question.
+      operationId: getQuestionCorrections
+      parameters:
+        - name: question_id
+          in: path
+          required: true
+          description: Unique question identifier
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Correction suggestions retrieved successfully
+        '404':
+          description: Question not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Controlled internal service failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  
+  /api/v1/corrections:
+    get:
+      tags:
+        - Corrections
+      summary: Retrieve correction suggestions
+      description: Retrieves the collection of correction suggestions. Pagination and filtering parameters are pending clarification.
+      operationId: getCorrections
+      responses:
+        '200':
+          description: Correction suggestions retrieved successfully
+        '500':
+          description: Controlled internal service failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  
+  /api/v1/subjects:
+    get:
+      tags:
+        - Subjects
+      summary: Retrieve available subjects
+      description: Retrieves the collection of available medical subjects.
+      operationId: getSubjects
+      responses:
+        '200':
+          description: Subjects retrieved successfully
+        '500':
+          description: Controlled internal service failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  
+  /api/v1/subjects/{subject_id}/topics:
+    get:
+      tags:
+        - Subjects
+      summary: Retrieve topics for a subject
+      description: Retrieves the topics associated with a specific subject.
+      operationId: getSubjectTopics
+      parameters:
+        - name: subject_id
+          in: path
+          required: true
+          description: Unique subject identifier
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Topics retrieved successfully
+        '404':
+          description: Subject not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Controlled internal service failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  
+  
+  /api/v1/generation:
+    post:
+      tags:
+        - Generation
+      summary: Generate new medical MCQs
+      description: Generates a new MCQ using verified questions as retrieval sources.
+      operationId: generateQuestions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - subject_id
+                - topic_id
+              properties:
+                subject_id:
+                  type: integer
+                  format: int64
+                  example: 3
+                topic_id:
+                  type: integer
+                  format: int64
+                  example: 42
+                keyword:
+                  type: string
+                  nullable: true
+                  example: cardiology
+      responses:
+        '200':
+          description: MCQ generated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - generation_request_id
+                  - question_id
+                  - question
+                  - options
+                  - correct_option
+                  - detailed_explanation
+                properties:
+                  generation_request_id:
+                    type: integer
+                    format: int64
+                    example: 501
+                  question_id:
+                    type: integer
+                    format: int64
+                    example: 9001
+                  question:
+                    type: string
+                    minLength: 1
+                    example: Illustrative medical question?
+                  options:
+                    type: object
+                    required:
+                      - A
+                      - B
+                      - C
+                      - D
+                    properties:
+                      A:
+                        type: string
+                        minLength: 1
+                      B:
+                        type: string
+                        minLength: 1
+                      C:
+                        type: string
+                        minLength: 1
+                      D:
+                        type: string
+                        minLength: 1
+                  correct_option:
+                    type: string
+                    enum:
+                      - A
+                      - B
+                      - C
+                      - D
+                  detailed_explanation:
+                    type: string
+                    minLength: 1
+        '422':
+          description: Invalid generation request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Invalid AI provider response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Required dependency unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Controlled internal service failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+
+components:
+  schemas:
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+            - details
+          properties:
+            code:
+              type: string
+              example: RESOURCE_NOT_FOUND
+            message:
+              type: string
+              example: The requested resource could not be found.
+            details:
+              type: array
+              items: {}
+              example: []
+

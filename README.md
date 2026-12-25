@@ -77,7 +77,7 @@ background. Stored questions are never changed.
   "invalid" verdict can only flag a question that nobody has reviewed.
 - Content changes only when a person approves a correction and then applies it. The previous
   version is kept in `question_revisions`.
-- Generation uses only human-verified questions of the chosen topic, and stores its result as
+- Generation uses only human-verified questions of the chosen topic, or of the whole subject, and stores its result as
   unverified. Generated questions are never sources.
 
 ### Tests

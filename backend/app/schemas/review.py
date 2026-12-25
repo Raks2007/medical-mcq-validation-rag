@@ -42,5 +42,7 @@ class IngestionRequest(_Request):
 
 class GenerationRequest(_Request):
     subject_id: int = Field(gt=0)
-    topic_id: int = Field(gt=0)
+    topic_id: int | None = Field(
+        default=None, gt=0,
+        description="Empty = the whole subject, including questions without a topic")
     keyword: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None = None

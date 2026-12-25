@@ -14,13 +14,13 @@
 
 ## Pending
 
-- **Human verification.** No question is verified yet, so generation has nothing to build on. It
+- **Human verification.** Generation builds only on verified questions, and only a few are. It
   needs a person with medical knowledge.
 - **Damaged source text.** Roughly 1 in 8 stored questions lacks letters ("aery" for "artery").
   The MedMCQA file itself has these errors. They are not repaired automatically, because that would
   rewrite medical content without review.
-- **Topics.** 2,608 of 5,001 questions have no topic in the dataset, so they cannot be sources.
-  Assigning topics needs review, too.
+- **Topics.** 2,608 of 5,001 questions have no topic in the dataset, so they
+  are sources only when generating for a whole subject. Assigning topics needs review.
 - **Hosting.** The app runs on one computer. Other users need a server and HTTPS.
 - **Validation quality.** On a random sample of 50 questions, `medgemma:4b` picked the marked answer
   in 30 (60%), another answer in 19 (38%) and none in 1. Its confidence was 90% or more even when

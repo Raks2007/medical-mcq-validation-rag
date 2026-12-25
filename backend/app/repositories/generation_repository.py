@@ -2,7 +2,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 
-def create_request(conn, *, subject_id: int, topic_id: int, keyword: str | None,
+def create_request(conn, *, subject_id: int, topic_id: int | None, keyword: str | None,
                    model_name: str, embedding_model_name: str, retrieval_params: dict) -> int:
     return conn.execute(
         """

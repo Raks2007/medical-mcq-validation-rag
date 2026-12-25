@@ -35,8 +35,9 @@ def save(conn, question: dict, model_name: str, vector: list[float]) -> int:
 
 
 def search_verified(conn, *, vector: list[float], model_name: str, subject_id: int,
-                    topic_id: int, limit: int) -> list[dict]:
-    """Nearest human-verified source questions of one topic. The filter runs
+                    topic_id: int | None, limit: int) -> list[dict]:
+    """Nearest human-verified source questions of one topic, or of the whole
+    subject when topic_id is None. The filter runs
     first (MATERIALIZED), so the ranking is exact and cannot miss rows the way
     a filtered HNSW scan can."""
     with conn.cursor(row_factory=dict_row) as cursor:
@@ -50,7 +51,8 @@ def search_verified(conn, *, vector: list[float], model_name: str, subject_id: i
                   ON e.question_id = q.question_id AND e.is_active
                  AND e.model_name = %(model)s AND e.content_type = %(content_type)s
                  AND e.content_version = q.content_version
-                WHERE q.subject_id = %(subject_id)s AND q.topic_id = %(topic_id)s
+                WHERE q.subject_id = %(subject_id)s 
+                  AND (%(topic_id)s::bigint IS NULL OR q.topic_id = %(topic_id)s)
                   AND q.status = ANY(%(statuses)s)
                   AND q.source_type IN ('medmcqa', 'manual')
             )

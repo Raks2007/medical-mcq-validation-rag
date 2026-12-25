@@ -75,7 +75,7 @@ def _check(mcq: GeneratedMCQ, sources: list[dict]) -> dict[str, str]:
     return options
 
 
-def _prompt(subject: str, topic: str, keyword: str | None, sources: list[dict]) -> str:
+def _prompt(subject: str, topic: str | None, keyword: str | None, sources: list[dict]) -> str:
     return json.dumps({
         "subject": subject,
         "topic": topic,
@@ -92,7 +92,7 @@ def _prompt(subject: str, topic: str, keyword: str | None, sources: list[dict]) 
     }, ensure_ascii=False, indent=1)
 
 
-def generate_question(*, subject_id: int, topic_id: int, keyword: str | None,
+def generate_question(*, subject_id: int, topic_id: int | None, keyword: str | None,
                       llm: LLMClient | None, embedder: Embedder) -> dict:
     if llm is None:
         raise DependencyUnavailableError(
@@ -103,11 +103,11 @@ def generate_question(*, subject_id: int, topic_id: int, keyword: str | None,
         subject = catalog_repository.get_subject_name(conn, subject_id)
         if subject is None:
             raise NotFoundError("Subject not found.")
-        topic = catalog_repository.get_topic_name(conn, subject_id, topic_id)
-        if topic is None:
+        topic = topic_id and catalog_repository.get_topic_name(conn, subject_id, topic_id)
+        if topic_id and topic is None:
             raise InvalidRequestError("The topic does not belong to the subject.")
 
-    query_vector = embedder.embed(f"{subject} {topic} {keyword or ''}", query=True)
+    query_vector = embedder.embed(f"{subject} {topic or ''} {keyword or ''}", query=True)
     with get_db_connection() as conn:
         sources = embedding_repository.search_verified(
             conn, vector=query_vector,
@@ -115,8 +115,8 @@ def generate_question(*, subject_id: int, topic_id: int, keyword: str | None,
             limit=MAX_SOURCES)
         if not sources:
             raise ConflictError(
-                "This topic has no human-verified questions to build on. "
-                "Verify some questions of this topic first.", "NO_VERIFIED_SOURCES")
+                f"This {'topic' if topic_id else 'subject'} has no human-verified questions "
+                "to build on. Verify some first.", "NO_VERIFIED_SOURCES")
         request_id = generation_repository.create_request(
             conn, subject_id=subject_id, topic_id=topic_id, keyword=keyword,
             model_name=llm.model_name, embedding_model_name=embedder.model_name,

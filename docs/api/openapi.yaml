@@ -741,9 +741,12 @@ components:
           exclusiveMinimum: 0.0
           title: Subject Id
         topic_id:
-          type: integer
-          exclusiveMinimum: 0.0
+          anyOf:
+          - type: integer
+            exclusiveMinimum: 0.0
+          - type: 'null'
           title: Topic Id
+          description: Empty = the whole subject, including questions without a topic
         keyword:
           anyOf:
           - type: string
@@ -754,7 +757,6 @@ components:
       type: object
       required:
       - subject_id
-      - topic_id
       title: GenerationRequest
     HTTPValidationError:
       properties:

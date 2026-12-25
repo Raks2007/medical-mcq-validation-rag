@@ -15,14 +15,16 @@ export function GenerationPage() {
   const subjects = useApi(listSubjects, 'subjects')
   const topics = useApi(subjectId ? () => listTopics(subjectId) : noTopics, `topics-${subjectId}`)
   const generate = useAction(generateQuestion)
+  const subject = subjects.data?.items.find((s) => String(s.subject_id) === subjectId)
   const topic = topics.data?.items.find((t) => String(t.topic_id) === topicId)
+  const scope = topicId ? topic : subject
 
   const submit = async (e) => {
     e.preventDefault()
     setResult(null)
     const generated = await generate.run({
       subject_id: Number(subjectId),
-      topic_id: Number(topicId),
+      topic_id: topicId ? Number(topicId) : null,
       keyword: keyword.trim() || null,
     })
     if (generated) setResult(generated)
@@ -56,9 +58,10 @@ export function GenerationPage() {
             value={topicId}
             onChange={(e) => setTopicId(e.target.value)}
             disabled={!subjectId || topics.loading}
-            required
           >
-            <option value="">Select a topic</option>
+            <option value="">
+              All topics{subject ? ` (${subject.verified_count} verified)` : ''}
+            </option>
             {topics.data?.items.map((t) => (
               <option key={t.topic_id} value={t.topic_id}>
                 {t.name} ({t.verified_count} verified)
@@ -70,14 +73,14 @@ export function GenerationPage() {
           Keyword (optional)
           <input value={keyword} onChange={(e) => setKeyword(e.target.value)} maxLength={200} />
         </label>
-        {topic?.verified_count === 0 && (
+        {scope?.verified_count === 0 && (
           <p className="notice notice-warning">
-            This topic has no human-verified questions yet, so there is nothing to generate from.{' '}
+            This {topicId ? 'topic' : 'subject'} has no human-verified questions yet, so there is nothing to generate from.{' '}
             <Link to={`/questions?subject_id=${subjectId}`}>Review questions</Link>
           </p>
         )}
         <ErrorMessage error={subjects.error ?? topics.error ?? generate.error} />
-        <button type="submit" disabled={!topic || topic.verified_count === 0 || generate.busy}>
+        <button type="submit" disabled={!scope || scope.verified_count === 0 || generate.busy}>
           {generate.busy ? 'Generating…' : 'Generate'}
         </button>
       </form>

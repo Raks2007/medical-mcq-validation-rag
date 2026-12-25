@@ -104,3 +104,25 @@ def test_without_provider_generation_is_unavailable(generate):
     response = generate()
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "AI_PROVIDER_NOT_CONFIGURED"
+
+
+def test_whole_subject_includes_questions_without_a_topic(
+        client, make_question, verify, fake_llm, drain, db, topic):
+    with_topic, without = make_question("Has a topic?"), make_question("Has no topic?")
+    unverified = make_question("Not verified?")
+    db.execute("UPDATE questions SET topic_id = NULL WHERE question_id = %s", (without,))
+    version = client.get(f"/api/v1/questions/{without}").json()["content_version"]
+    verify(with_topic)
+    verify(without, version)
+    drain()
+
+    def sources(**extra):
+        fake_llm.answer = mcq()
+        response = client.post("/api/v1/generation", json={"subject_id": topic[0], **extra})
+        assert response.status_code == 200, response.text
+        stored = client.get(f"/api/v1/questions/{response.json()['question_id']}").json()
+        assert stored["topic_id"] == extra.get("topic_id")
+        return {s["question_id"] for s in stored["sources"]}
+
+    assert sources() == {with_topic, without} and unverified not in sources()
+    assert sources(topic_id=topic[1]) == {with_topic}

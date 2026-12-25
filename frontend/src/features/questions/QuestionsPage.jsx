@@ -122,7 +122,7 @@ export function QuestionsPage() {
               <div className="meta">
                 <StatusBadge status={q.status} />
                 {q.source_type === 'generated' && <span className="badge">AI-generated</span>}
-                <span>{q.subject_name}{q.topic_name && ` · ${q.topic_name}`}</span>
+                <span>{q.subject_name} · {q.topic_name ?? 'no topic'}</span>
                 <span>#{q.question_id}</span>
               </div>
             </li>

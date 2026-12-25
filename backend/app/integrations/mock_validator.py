@@ -1,4 +1,7 @@
 
+PROMPT_VERSION = "mock-v1"
+
+
 def validate_question(question: dict) -> dict:
     """
     Demo validator.
@@ -10,7 +13,7 @@ def validate_question(question: dict) -> dict:
 
     return {
         "model_name": "mock-validator-v1",
-        "prompt_version": "mock-v1",
+        "prompt_version": PROMPT_VERSION,
         "validation_status": "needs_review",
         "is_answer_correct": None,
         "suggested_correct_option": None,

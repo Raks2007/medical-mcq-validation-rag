@@ -30,6 +30,8 @@ _STOPWORDS = frozenset(
 
 class Embedder(Protocol):
     model_name: str
+    # Below this similarity a text is probably not about the keyword. None = unknown.
+    min_related: float | None
 
     def embed(self, text: str, *, query: bool = False) -> list[float]:
         """`query` is True for a search text and False for a stored one."""
@@ -38,6 +40,7 @@ class Embedder(Protocol):
 
 class LexicalEmbedder:
     model_name = "lexical-hash-768-v1"
+    min_related = None
 
     def embed(self, text: str, *, query: bool = False) -> list[float]:
         words = [w for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in _STOPWORDS]
@@ -64,6 +67,8 @@ class LexicalEmbedder:
 
 class OllamaEmbedder:
     model_name = "nomic-embed-text"
+    # Measured on stored questions: related 0.57-0.78, unrelated up to 0.55.
+    min_related = 0.6
 
     def __init__(self, client: OllamaClient):
         self._client = client

@@ -7,6 +7,7 @@ their internal helper, runs with the caller's rights, and fails with
 verify the lease through it.
 """
 
+import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
@@ -72,6 +73,22 @@ def fail(conn, job: dict, error: str, retryable: bool) -> str:
         "SELECT fail_background_job(%s, %s, %s, %s)",
         (job["job_id"], job["lease_token"], error[:2000], retryable),
     ).fetchone()[0]
+
+
+def cancel_queued(conn, job_type: str, reason: str) -> int:
+    """Cancel the jobs of this type that no worker has started."""
+    cancelled = 0
+    for (job_id,) in conn.execute(
+            "SELECT job_id FROM background_jobs WHERE job_type = %s AND status = 'queued' "
+            "ORDER BY job_id", (job_type,)).fetchall():
+        try:
+            with conn.transaction():
+                conn.execute("SELECT cancel_background_job(%s, %s)", (job_id, reason))
+            cancelled += 1
+        except psycopg.Error as exc:
+            if exc.sqlstate not in ("MQ002", "MQ004"):  # a worker was faster
+                raise
+    return cancelled
 
 
 def recover_expired(conn) -> list[tuple[int, str]]:

@@ -81,7 +81,11 @@ background. Stored questions are never changed.
 
 ### Tests
 
-The tests write data, so they need their own database, named `*_test`, with the same roles and
+- Backend: `python -m pytest` in `backend/` (see below for its database).
+- Website: `npm test` in `frontend/`. It runs the real pages with a faked network.
+- Database rules: `npm test` in `db/tests/`.
+
+The backend tests write data, so they need their own database, named `*_test`, with the same roles and
 schema. They refuse any other name.
 
 ```powershell

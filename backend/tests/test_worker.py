@@ -154,3 +154,39 @@ def test_missing_claude_key_fails_before_a_job_is_claimed(
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "AI_PROVIDER_NOT_CONFIGURED"
     assert client.get(f"/api/v1/jobs/{job_id}").json()["attempts"] == 0
+
+
+def test_batch_rechecks_outdated_results_but_not_open_suggestions(
+        client, make_question, topic, drain, fake_llm, monkeypatch):
+    checked_by_mock, doubted = make_question("Old check?"), make_question("Doubted?")
+    client.post(f"/questions/{checked_by_mock}/validate")
+    monkeypatch.setattr("app.workers.validation_worker.get_llm", lambda: None)
+    drain()
+    client.post(f"/api/v1/questions/{doubted}/corrections", json={
+        "content_version": 1, "correct_option": "A"}).raise_for_status()
+
+    def batch():
+        return client.post("/api/v1/validation", json={"subject_id": topic[0]}).json()["queued"]
+
+    assert batch() == 0  # the mock check is current while the mock is configured
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    assert batch() == 1  # a real AI has not checked it yet
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    fake_llm.answer = VALID
+    monkeypatch.setattr("app.workers.validation_worker.get_llm", lambda: fake_llm)
+    assert drain()[0]["question_id"] == checked_by_mock
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    assert batch() == 0
+
+
+def test_queued_checks_can_be_stopped(client, make_question, topic, db):
+    first, second = make_question("One?"), make_question("Two?")
+    for question_id in (first, second):
+        client.post(f"/questions/{question_id}/validate")
+    running = job_repository.claim(db, "w1", "00:01:00", ["validate_question"])
+    assert client.get("/api/v1/overview").json()["open_checks"] == 2
+    assert client.post("/api/v1/validation/cancel").json() == {"cancelled": 1}
+    assert client.get("/api/v1/overview").json()["open_checks"] == 1
+    validation_service.process_validation_job(running, None)  # the running one finishes
+    assert run_one_validation_job()["status"] == "idle"
+    assert client.post("/api/v1/validation", json={"subject_id": topic[0]}).json()["queued"] == 1

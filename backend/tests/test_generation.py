@@ -4,6 +4,9 @@ import uuid
 import pytest
 
 from app.core.errors import DependencyUnavailableError
+from app.integrations.embeddings import get_embedder
+from app.main import app
+from app.services.generation_service import GeneratedMCQ, _explanation, _uses_keyword
 
 MCQ = {
     "question": "A patient on a diuretic that inhibits NKCC2 develops hypokalaemia. Which drug?",
@@ -45,7 +48,7 @@ def test_generation_uses_only_verified_sources(
     body = response.json()
     sources = [s["question_id"] for s in body["sources"]]
     assert len(sources) == 5 and set(sources) <= set(verified) and unverified not in sources
-    assert len(json.loads(fake_llm.prompts[-1])["examples"]) == 5
+    assert len(json.JSONDecoder().raw_decode(fake_llm.prompts[-1])[0]["examples"]) == 5
     assert "Unverified" not in fake_llm.prompts[-1]
     assert body["is_human_verified"] is False
 
@@ -215,3 +218,145 @@ def test_ai_checked_generated_question_is_never_a_source(
     assert client.get(f"/api/v1/questions/{generated}").json()["is_ai_checked"] is False
     fake_llm.answer = mcq("Something else about potassium?")
     assert generated not in [s["question_id"] for s in generate().json()["sources"]]
+
+
+def test_ai_check_does_not_overrule_an_open_human_suggestion(
+        client, generate, make_question, fake_llm, drain):
+    question_id = make_question()
+    url = f"/api/v1/questions/{question_id}"
+    correction = client.post(f"{url}/corrections", json={
+        "correct_option": "A", "content_version": 1}).json()["correction_id"]
+    fake_llm.answer = {"reasoning": "r", "answer": "B. Loop of Henle", "confidence": 0.9,
+                       "subject_matches": True, "topic_matches": True}
+    client.post(f"/questions/{question_id}/validate")
+    drain()
+    assert client.get(url).json()["is_ai_checked"] is False
+    assert generate().json()["error"]["code"] == "NO_VERIFIED_SOURCES"
+    client.post(f"/api/v1/corrections/{correction}/decision",
+                json={"decision": "rejected"}).raise_for_status()
+    assert client.get(url).json()["is_ai_checked"] is True
+    drain()
+    fake_llm.answer = mcq()
+    assert [s["question_id"] for s in generate().json()["sources"]] == [question_id]
+
+
+def test_unusable_answer_is_tried_once_more(
+        client, generate, make_question, verify, fake_llm, drain, db, topic):
+    verify(make_question(SOURCE))
+    drain()
+    good = mcq() | {"detailed_explanation": "A. Furosemide blocks NKCC2."}
+    answers = [MCQ | {"question": SOURCE}, good]
+    fake_llm.complete = lambda system, prompt, schema: schema.model_validate(answers.pop(0))
+    response = generate()
+    assert response.status_code == 200 and answers == []
+    # The letter in front of the explanation is dropped, in the answer and in the database.
+    assert response.json()["detailed_explanation"] == "Furosemide blocks NKCC2."
+    stored = client.get(f"/api/v1/questions/{response.json()['question_id']}").json()
+    assert stored["explanation"] == "Furosemide blocks NKCC2."
+    assert requests(db, topic) == [("completed", None)]
+
+
+class TopicEmbedder:
+    """Two directions: texts about renin, and everything else."""
+
+    model_name = "lexical-hash-768-v1"
+    min_related = 0.6
+
+    def embed(self, text, *, query=False):
+        return [1.0, 0.0] + [0.0] * 766 if "renin" in text else [0.0, 1.0] + [0.0] * 766
+
+
+def test_question_about_something_else_is_tried_once_more(
+        generate, make_question, verify, fake_llm, drain):
+    verify(make_question(SOURCE))
+    drain()
+    other, wanted = mcq("What is measured by spirometry?"), mcq("Where is renin made?")
+    answers = [other, wanted]
+    fake_llm.complete = lambda system, prompt, schema: schema.model_validate(answers.pop(0))
+    assert generate(keyword="renin").json()["question"] == wanted["question"]
+    # A synonym may be fine, so the last try is kept, with a warning.
+    answers += [mcq("Unrelated one?"), last := mcq("Unrelated two?")]
+    body = generate(keyword="renin").json()
+    assert (body["question"], body["keyword_used"]) == (last["question"], False)
+
+
+@pytest.mark.parametrize("text", [
+    "A. Because.", "A) Because.", "Ans. A: Because.", "Answer: A. Because.", "Ans. is 'A'. Because.",
+    "Ans. is 'A' ie Because.", "(A). Because.",
+    "Because."])
+def test_letter_before_the_explanation_is_dropped(text):
+    answer = GeneratedMCQ.model_validate(MCQ | {"detailed_explanation": text})
+    assert _explanation(answer) == "Because."
+
+
+def test_repeated_option_before_the_explanation_is_dropped():
+    text = "Furosemide is a loop diuretic."
+    for start in ("", "Furosemide ", "A. Furosemide\n"):
+        answer = GeneratedMCQ.model_validate(MCQ | {"detailed_explanation": start + text})
+        assert _explanation(answer) == text
+
+
+def test_explanation_starting_with_the_word_a_is_kept():
+    text = "A loop diuretic blocks NKCC2."
+    assert _explanation(GeneratedMCQ.model_validate(MCQ | {"detailed_explanation": text})) == text
+
+
+def test_keyword_without_related_source_is_reported(
+        generate, make_question, verify, fake_llm, drain, monkeypatch, db, topic):
+    monkeypatch.setattr("app.workers.validation_worker.get_embedder", TopicEmbedder)
+    app.dependency_overrides[get_embedder] = TopicEmbedder
+    verify(make_question("Which cells secrete renin?"))
+    drain()
+    covered = []
+    for keyword in ("renin", "banana", None):
+        fake_llm.answer = mcq()
+        covered.append(generate(keyword=keyword).json()["keyword_covered"])
+    assert covered == [True, False, None]
+    assert [row[0] for row in db.execute(
+        "SELECT retrieval_params->'keyword_covered' FROM generation_requests "
+        "WHERE subject_id = %s ORDER BY 1", (topic[0],)).fetchall()].count(False) == 1
+
+
+def test_without_keyword_the_sources_vary(generate, make_question, verify, fake_llm, drain):
+    for n in range(8):
+        verify(make_question(f"Question {n} about {uuid.uuid4().hex} {uuid.uuid4().hex}?"))
+    drain()
+    picks = set()
+    for _ in range(8):
+        fake_llm.answer = mcq()
+        sources = [s["question_id"] for s in generate().json()["sources"]]
+        assert len(set(sources)) == 5
+        picks.add(tuple(sources))
+    assert len(picks) > 1
+
+
+@pytest.mark.parametrize("keyword", ["???", "the"])
+def test_keyword_without_a_searchable_word(generate, fake_llm, keyword):
+    response = generate(keyword=keyword)
+    assert response.status_code == 422
+    assert "no word to search for" in response.json()["error"]["message"]
+
+
+@pytest.mark.parametrize("keyword,question,correct,used", [
+    ("scabies", "Which drug treats scabies?", "Ivermectin", True),
+    ("Gottron papules", "Where are Gottron's papules seen?", "Knuckles", True),
+    ("scabies", "An itchy child. Diagnosis?", "Scabies", True),
+    ("scabies", "An itchy child. Diagnosis?", "Eczema", False),
+    ("MI", "What is the first test in MI?", "ECG", True),
+    ("MI", "Which vitamin prevents scurvy?", "Vitamin C", False)])
+def test_whether_a_question_uses_the_keyword(keyword, question, correct, used):
+    answer = GeneratedMCQ.model_validate(MCQ | {
+        "question": question, "options": MCQ["options"] | {"A": correct, "B": "Scabies mite"}})
+    assert _uses_keyword(keyword, answer) is used
+
+
+def test_near_copy_of_an_earlier_generated_question_is_refused(
+        generate, make_question, verify, fake_llm, drain):
+    verify(make_question(SOURCE))
+    drain()
+    first = mcq("A 65-year-old man has a painful, warm, red lesion with a raised border on his leg.")
+    fake_llm.answer = first
+    assert generate().status_code == 200
+    fake_llm.answer = first | {"question": first["question"].replace("65-year", "56-year")}
+    response = generate()
+    assert (response.status_code, response.json()["error"]["code"]) == (502, "GENERATION_DUPLICATE")

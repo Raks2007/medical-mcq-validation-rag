@@ -65,6 +65,8 @@ export const getValidation = (id) => request(`/questions/${id}/validation`)
 export const validateQuestion = (id) => post(`/questions/${id}/validate`)
 export const validateBatch = (body) => post('/validation', body)
 
+export const cancelValidation = () => post('/validation/cancel')
+
 export const listCorrections = (params) => request('/corrections', { params })
 export const getQuestionCorrections = (id) => request(`/questions/${id}/corrections`)
 export const proposeCorrection = (id, body) => post(`/questions/${id}/corrections`, body)

@@ -1,5 +1,7 @@
+from app.core import config
 from app.core.database import get_db_connection
 from app.core.errors import NotFoundError
+from app.integrations import llm_validator, mock_validator
 from app.integrations.llm import LLMClient
 from app.integrations.llm_validator import validate_with_llm
 from app.integrations.mock_validator import validate_question
@@ -17,10 +19,16 @@ def enqueue_validation(question_id: int) -> tuple[int, bool]:
 
 
 def enqueue_validation_batch(subject_id: int | None, limit: int) -> list[int]:
+    validator = mock_validator if config.llm_provider() == "mock" else llm_validator
     with get_db_connection() as conn:
         question_ids = question_repository.select_unvalidated_ids(
-            conn, subject_id=subject_id, limit=limit)
+            conn, subject_id=subject_id, prompt_version=validator.PROMPT_VERSION, limit=limit)
         return [job_repository.enqueue(conn, VALIDATE_JOB, qid)[0] for qid in question_ids]
+
+
+def cancel_queued_validation(user_name: str) -> int:
+    with get_db_connection() as conn:
+        return job_repository.cancel_queued(conn, VALIDATE_JOB, f"stopped by {user_name}")
 
 
 def get_job(job_id: int) -> dict:

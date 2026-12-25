@@ -10,6 +10,10 @@
 - RAG generation, run with the real local model (`medgemma:4b`) on a test database.
 - Search by meaning with `nomic-embed-text`.
 - Dataset import through the API; `docs/api/openapi.yaml` generated from the code.
+- AI-checked questions as sources, tried with the real model on a copy of the data: of 50 Skin
+  questions, 34 matched the marked answer, 14 were flagged and 2 were unsure.
+- Batch checks show their progress and can be stopped. Suggestions can be filtered by who made them.
+- Automated tests for the backend, the website and the database rules.
 - One start script, and a backup script whose output was restored and compared.
 
 ## Pending
@@ -46,6 +50,8 @@
 
 - A whole-question review is stored in `validation_results` with `model_name = 'human-review'`,
   because schema V3 has no review table.
-- Generation proceeds with 1 to 5 sources and stops when there are none (AR-10).
-- A generated question is refused when its wording is 85% or more similar to a source, or
-  identical to any stored question (AR-11).
+- Generation proceeds with 1 to 5 sources and stops when there are none (AR-10). It warns when no
+  source is close to the keyword (similarity below 0.6, measured on a few Skin keywords only) and
+  when the question does not name the keyword.
+- A generated question is refused when its wording is 85% or more similar to a source or an
+  earlier generated question of the subject, or identical to any stored question (AR-11).

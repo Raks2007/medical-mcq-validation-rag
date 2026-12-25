@@ -5,7 +5,7 @@ Schema V3 has no table for reviews of a question as a whole, so each one is
 stored as an immutable validation_results row with model_name 'human-review'
 and the reviewer in validation_details. Corrections use question_corrections.
 
-There is no authentication yet (AR-01): the reviewer name is self-declared.
+The reviewer's name comes from the signed-in account.
 """
 
 from app.core.database import get_db_connection
@@ -130,8 +130,11 @@ def _require_correction(conn, correction_id: int) -> dict:
 def decide_correction(correction_id: int, *, decision: str, reviewer: str,
                       note: str | None) -> dict:
     with get_db_connection() as conn:
-        _require_correction(conn, correction_id)
+        question_id = _require_correction(conn, correction_id)["question_id"]
         status = correction_repository.decide(conn, correction_id, decision, reviewer, note)
+        # The open suggestion may have been all that kept it from being a source.
+        if question_repository.get_question(conn, question_id)["is_ai_checked"]:
+            job_repository.enqueue(conn, EMBED_JOB, question_id, priority=1)
     return {"correction_id": correction_id, "status": status}
 
 

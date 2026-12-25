@@ -96,6 +96,17 @@ export function GenerationPage() {
           <p className="notice notice-warning">
             AI-generated and not verified. Do not use it until a human has reviewed it.
           </p>
+          {result.keyword_used === false && (
+            <p className="notice notice-warning">
+              The question does not name your keyword, so it may be about something else.
+            </p>
+          )}
+          {result.keyword_covered === false && (
+            <p className="notice notice-warning">
+              None of the sources is closely about your keyword, so the AI may have relied on its
+              own knowledge. Check the facts with extra care, or AI-check more questions first.
+            </p>
+          )}
           <h3>{result.question}</h3>
           <OptionList
             options={Object.entries(result.options).map(([label, text]) => ({ label, text }))}

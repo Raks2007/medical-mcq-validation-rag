@@ -5,6 +5,7 @@ import { ErrorMessage, Loading, StatusBadge } from '../../components/Status.jsx'
 import { useAction, useApi } from '../../hooks/useApi.js'
 import { useCan } from '../../hooks/useSession.js'
 import { listQuestions, listSubjects, validateBatch } from '../../services/api.js'
+import { CheckProgress } from './CheckProgress.jsx'
 
 const LIMIT = 20
 
@@ -12,7 +13,8 @@ export function QuestionsPage() {
   const canValidate = useCan('validate')
   const [params, setParams] = useSearchParams()
   const [search, setSearch] = useState(params.get('search') ?? '')
-  const [queued, setQueued] = useState(null)
+  // Counts the clicks too, so that a second batch refreshes the progress.
+  const [queued, setQueued] = useState({ count: null, clicks: 0 })
   const batchSize = params.get('subject_id') ? 100 : 10
   const offset = Number(params.get('offset')) || 0
   const query = {
@@ -39,12 +41,11 @@ export function QuestionsPage() {
   }
 
   const startBatch = async () => {
-    setQueued(null)
     const result = await batch.run({
       limit: batchSize,
       ...(query.subject_id ? { subject_id: Number(query.subject_id) } : {}),
     })
-    if (result) setQueued(result.queued)
+    if (result) setQueued((q) => ({ count: result.queued, clicks: q.clicks + 1 }))
   }
 
   return (
@@ -58,13 +59,12 @@ export function QuestionsPage() {
         )}
       </div>
       <ErrorMessage error={batch.error} />
-      {queued !== null && (
+      {queued.count === 0 && (
         <div className="notice" role="status">
-          {queued === 0
-            ? 'Every question here has already been checked or reviewed.'
-            : `${queued} questions queued. Each takes about half a minute; you can keep using the app.`}
+          Every question here has already been checked, or is being checked.
         </div>
       )}
+      {canValidate && <CheckProgress refresh={queued.clicks} onProgress={questions.reload} />}
       <form
         className="filters"
         onSubmit={(e) => {

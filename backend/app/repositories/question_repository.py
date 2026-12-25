@@ -158,23 +158,37 @@ def flag_if_pending(conn, question_id: int, content_version: int) -> bool:
     ).rowcount == 1
 
 
-def select_unvalidated_ids(conn, *, subject_id: int | None, limit: int) -> list[int]:
-    """Pending questions with no validation result and no open validation job."""
+def select_unvalidated_ids(conn, *, subject_id: int | None, prompt_version: str,
+                           limit: int) -> list[int]:
+    """Pending questions whose current content was not yet checked with this
+    prompt, without an open suggestion or validation job."""
     rows = conn.execute(
         """
         SELECT q.question_id FROM questions q
         WHERE q.status = 'pending_validation'
           AND (%(subject_id)s::bigint IS NULL OR q.subject_id = %(subject_id)s)
-          AND NOT EXISTS (SELECT 1 FROM validation_results v WHERE v.question_id = q.question_id)
+          AND NOT EXISTS (SELECT 1 FROM validation_results v
+                          WHERE v.question_id = q.question_id
+                            AND v.validated_content_version = q.content_version
+                            AND v.prompt_version = %(prompt_version)s)
+          AND NOT EXISTS (SELECT 1 FROM question_corrections c
+                          WHERE c.question_id = q.question_id
+                            AND c.status IN ('pending', 'approved'))
           AND NOT EXISTS (SELECT 1 FROM background_jobs j
                           WHERE j.question_id = q.question_id
                             AND j.job_type = 'validate_question'
                             AND j.status IN ('queued', 'running'))
         ORDER BY q.question_id LIMIT %(limit)s
         """,
-        {"subject_id": subject_id, "limit": limit},
+        {"subject_id": subject_id, "prompt_version": prompt_version, "limit": limit},
     ).fetchall()
     return [row[0] for row in rows]
+
+
+def generated_texts(conn, subject_id: int) -> list[str]:
+    return [row[0] for row in conn.execute(
+        "SELECT question_text FROM questions WHERE source_type = 'generated' AND subject_id = %s",
+        (subject_id,)).fetchall()]
 
 
 def text_exists(conn, question_text: str) -> bool:
@@ -199,7 +213,8 @@ def counts(conn) -> dict:
             "SELECT count(*) AS n FROM question_corrections WHERE status IN ('pending', 'approved')"
         ).fetchone()
         jobs = cursor.execute(
-            "SELECT count(*) AS n FROM background_jobs WHERE status IN ('queued', 'running')"
+            "SELECT count(*) AS n, count(*) FILTER (WHERE job_type = 'validate_question') "
+            "AS checks FROM background_jobs WHERE status IN ('queued', 'running')"
         ).fetchone()
         indexed = cursor.execute(
             "SELECT count(DISTINCT question_id) AS n FROM question_embeddings WHERE is_active"
@@ -210,5 +225,6 @@ def counts(conn) -> dict:
         "generated_questions": generated["n"],
         "open_corrections": corrections["n"],
         "open_jobs": jobs["n"],
+        "open_checks": jobs["checks"],
         "indexed_questions": indexed["n"],
     }

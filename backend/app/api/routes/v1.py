@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 
-from app.core.auth import Reviewer, require
+from app.core.auth import Reviewer, User, require
 from app.integrations.embeddings import Embedder, get_embedder
 from app.integrations.llm import LLMClient, get_llm
 from app.schemas.review import (
@@ -59,13 +59,21 @@ def start_validation_endpoint(batch: ValidationBatch):
     return {"status": "queued", "queued": len(job_ids), "job_ids": job_ids}
 
 
+@router.post("/validation/cancel", tags=["Validation"])
+def cancel_validation_endpoint(user: Annotated[User, Depends(require("validate"))]):
+    """Cancel the checks no worker has started. A running one finishes."""
+    return {"cancelled": validation_service.cancel_queued_validation(user.name)}
+
+
 @router.get("/corrections", tags=["Corrections"])
 def list_corrections_endpoint(
     status: Literal["pending", "approved", "rejected", "applied", "superseded"] | None = None,
+    proposed_by: Literal["human", "ai"] | None = None,
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ):
-    return review_service.list_corrections(status=status, limit=limit, offset=offset)
+    return review_service.list_corrections(
+        status=status, proposed_by=proposed_by, limit=limit, offset=offset)
 
 
 @router.post("/corrections/{correction_id}/decision", tags=["Corrections"])

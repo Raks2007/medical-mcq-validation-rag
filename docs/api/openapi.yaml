@@ -497,6 +497,21 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
       - HTTPBearer: []
+  /api/v1/validation/cancel:
+    post:
+      tags:
+      - Validation
+      summary: Cancel Validation Endpoint
+      description: Cancel the checks no worker has started. A running one finishes.
+      operationId: cancel_validation_endpoint_api_v1_validation_cancel_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+      - HTTPBearer: []
   /api/v1/corrections:
     get:
       tags:
@@ -520,6 +535,17 @@ paths:
             type: string
           - type: 'null'
           title: Status
+      - name: proposed_by
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - human
+            - ai
+            type: string
+          - type: 'null'
+          title: Proposed By
       - name: limit
         in: query
         required: false

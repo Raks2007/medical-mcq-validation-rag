@@ -12,12 +12,16 @@ _SELECT = """
 """
 
 
-def list_all(conn, *, status: str | None, limit: int, offset: int) -> tuple[int, list[dict]]:
-    where = "WHERE (%(status)s::text IS NULL OR c.status = %(status)s)"
-    params = {"status": status, "limit": limit, "offset": offset}
+def list_all(conn, *, status: str | None, proposed_by: str | None,
+             limit: int, offset: int) -> tuple[int, list[dict]]:
+    where = """WHERE (%(status)s::text IS NULL OR c.status = %(status)s)
+          AND (%(proposed_by)s::text IS NULL
+               OR (v.model_name = 'human-review') = (%(proposed_by)s = 'human'))"""
+    params = {"status": status, "proposed_by": proposed_by, "limit": limit, "offset": offset}
     with conn.cursor(row_factory=dict_row) as cursor:
         total = cursor.execute(
-            f"SELECT count(*) AS n FROM question_corrections c {where}", params).fetchone()["n"]
+            f"SELECT count(*) AS n FROM question_corrections c "
+            f"JOIN validation_results v ON v.validation_id = c.validation_id {where}", params).fetchone()["n"]
         rows = cursor.execute(
             f"{_SELECT} {where} ORDER BY c.correction_id LIMIT %(limit)s OFFSET %(offset)s",
             params).fetchall()

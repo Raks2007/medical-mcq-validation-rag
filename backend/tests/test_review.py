@@ -98,3 +98,23 @@ def test_app_role_cannot_bypass_the_workflow(db, make_question):
         db.execute("UPDATE questions SET question_text = 'x' WHERE question_id = %s",
                    (question_id,))
     assert error.value.sqlstate == "MQ004"
+
+
+def test_corrections_can_be_filtered_by_who_proposed_them(
+        client, make_question, fake_llm, drain):
+    by_human, by_ai = make_question("Human doubt?"), make_question("AI doubt?")
+    propose(client, by_human, correct_option="A")
+    fake_llm.answer = {"reasoning": "r", "answer": "C. Distal tubule", "confidence": 0.9,
+                       "subject_matches": True, "topic_matches": True}
+    client.post(f"/questions/{by_ai}/validate")
+    drain()
+
+    def found(who):
+        params = {"status": "pending", "proposed_by": who, "limit": 100}
+        body = client.get("/api/v1/corrections", params=params).json()
+        assert body["total"] >= 1
+        newest = client.get("/api/v1/corrections", params=params | {
+            "offset": max(0, body["total"] - 100)}).json()["items"]
+        return {c["question_id"] for c in newest} & {by_human, by_ai}
+
+    assert (found("human"), found("ai")) == ({by_human}, {by_ai})

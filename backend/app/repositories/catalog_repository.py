@@ -5,13 +5,17 @@ VERIFIED_STATUSES = ["validated", "corrected"]
 
 # SQL condition on `questions q`: nobody has reviewed it, but the latest check of
 # its current content is an AI that did not see the marked answer and chose the
-# same one. That is evidence, not verification, so the status stays unchanged.
+# same one, and no correction suggestion is open. That is evidence, not
+# verification, so the status stays unchanged.
 AI_CHECKED = """(
     q.status = 'pending_validation' AND q.source_type <> 'generated' AND (
         SELECT v.validation_status = 'valid' AND right(v.prompt_version, 6) = '-blind'
                AND v.validated_content_version = q.content_version
         FROM validation_results v WHERE v.question_id = q.question_id
-        ORDER BY v.validation_id DESC LIMIT 1) IS TRUE)"""
+        ORDER BY v.validation_id DESC LIMIT 1) IS TRUE
+    AND NOT EXISTS (
+        SELECT 1 FROM question_corrections c
+        WHERE c.question_id = q.question_id AND c.status IN ('pending', 'approved')))"""
 
 
 def list_subjects(conn) -> list[dict]:

@@ -31,8 +31,7 @@ API reference: http://127.0.0.1:8000/docs.
 | `reviewer` | also validate, review, propose and approve corrections, create questions |
 | `admin` | also import data and run the worker from the API |
 
-This is the proposal of the user control specification and still needs confirmation (AR-01,
-AR-02). It is defined in one place, `PERMISSIONS` in `backend/app/core/auth.py`. Accounts live in
+Reviewers may approve their own corrections. The permissions are defined in one place, `PERMISSIONS` in `backend/app/core/auth.py`. Accounts live in
 `backend/users.json` (not in git) and are managed with `scripts/manage_users.py`. Sessions last 8
 hours. The app listens on this computer only. To offer it to others, put it behind an HTTPS
 reverse proxy: passwords must not travel over plain HTTP.

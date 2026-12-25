@@ -5,8 +5,8 @@ scripts/manage_users.py, so the database schema is unchanged. Sign-in returns a
 signed token; its signature covers the password hash, so changing a password or
 removing an account ends its sessions.
 
-The role matrix is the PROPOSAL of docs/user_control_module_specification.md
-(section 5). AR-01 and AR-02 still have to confirm it. Change it only here.
+The role matrix was confirmed on 25 December 2026 (AR-01, AR-02; see
+docs/STATUS.md). Change it only here.
 """
 
 import base64

@@ -14,8 +14,8 @@
 
 ## Pending
 
-- **Human verification.** Generation builds only on verified questions, and only a few are. It
-  needs a person with medical knowledge.
+- **Human verification.** A sample is enough, but its size is not set and only a few questions are
+  verified so far. It needs a person with medical knowledge.
 - **Damaged source text.** Roughly 1 in 8 stored questions lacks letters ("aery" for "artery").
   The MedMCQA file itself has these errors. They are not repaired automatically, because that would
   rewrite medical content without review.
@@ -30,10 +30,14 @@
 - Cleanup: `mcq_api` has an extra EXECUTE grant on `lock_leased_job()` that is not in the
   schema files. It is unused and can be revoked by the owner.
 
+## Confirmed decisions (25 December 2026)
+
+- The roles `user`, `reviewer` and `admin` and their permissions (AR-01).
+- Reviewers may approve their own corrections (AR-02).
+- Verifying a sample of the questions is enough; the rest stay marked "Not reviewed".
+
 ## Choices to confirm
 
-- Roles and permissions (AR-01, AR-02), including whether a reviewer may approve their own proposal.
-  Today they may.
 - A whole-question review is stored in `validation_results` with `model_name = 'human-review'`,
   because schema V3 has no review table.
 - Generation proceeds with 1 to 5 verified sources and stops when there are none (AR-10).

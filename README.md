@@ -27,14 +27,20 @@ API reference: http://127.0.0.1:8000/docs.
 
 | Role | Can do |
 |---|---|
-| `user` | read, generate |
-| `reviewer` | also validate, review, propose and approve corrections, create questions |
+| `user` | take tests, nothing else |
+| `reviewer` | also read, generate, validate, review, propose and approve corrections, create questions |
 | `admin` | also import data and run the worker from the API |
 
 Reviewers may approve their own corrections. The permissions are defined in one place, `PERMISSIONS` in `backend/app/core/auth.py`. Accounts live in
 `backend/users.json` (not in git) and are managed with `scripts/manage_users.py`. Sessions last 8
 hours. The app listens on this computer only. To offer it to others, put it behind an HTTPS
 reverse proxy: passwords must not travel over plain HTTP.
+
+### Tests for users
+
+A user chooses a length and gets random questions without subject, topic or answer. The score, the
+answers and the explanations come after submitting. Only human-verified questions (also generated
+ones) and AI-checked questions are used. Scores are not stored.
 
 ### Backup
 

@@ -6,7 +6,8 @@ signed token; its signature covers the password hash, so changing a password or
 removing an account ends its sessions.
 
 The role matrix was confirmed on 25 December 2026 (AR-01, AR-02; see
-docs/STATUS.md). Change it only here.
+docs/STATUS.md); on the same day users were limited to taking tests. Change it
+only here.
 """
 
 import base64
@@ -29,9 +30,10 @@ from app.core import config
 from app.core.errors import ForbiddenError, TooManyRequestsError, UnauthorizedError
 
 PERMISSIONS = {
-    "user": ("read", "generate"),
-    "reviewer": ("read", "generate", "create", "validate", "review"),
-    "admin": ("read", "generate", "create", "validate", "review", "run_worker", "ingest"),
+    "user": ("take_test",),
+    "reviewer": ("take_test", "read", "generate", "create", "validate", "review"),
+    "admin": ("take_test", "read", "generate", "create", "validate", "review", "run_worker",
+              "ingest"),
 }
 SESSION_SECONDS = 8 * 3600
 MIN_PASSWORD_LENGTH = 10

@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from app.api.routes.auth import router as auth_router
 from app.api.routes.questions import router as questions_router
+from app.api.routes.quiz import router as quiz_router
 from app.api.routes.v1 import router as v1_router
 from app.core import config
 from app.core.auth import require
@@ -29,6 +30,7 @@ app = FastAPI(
 register_error_handlers(app)
 signed_in = [Depends(require("read"))]  # routes add stricter permissions
 app.include_router(auth_router, prefix="/api/v1")
+app.include_router(quiz_router, prefix="/api/v1")
 app.include_router(questions_router, prefix="/api/v1", dependencies=signed_in)
 app.include_router(v1_router, prefix="/api/v1", dependencies=signed_in)
 app.include_router(questions_router, include_in_schema=False, dependencies=signed_in)  # original paths

@@ -92,7 +92,7 @@ def test_roles(anonymous, make_question):
             ("POST", f"/questions/{question_id}/validate", None),
             ("POST", "/questions/worker/run-one", None))]
 
-    assert as_role("user") == [200, 403, 403, 403]
+    assert as_role("user") == [403, 403, 403, 403]
     assert as_role("reviewer") == [200, 200, 200, 403]
     assert as_role("admin") == [200, 200, 200, 200]
 

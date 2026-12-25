@@ -6,8 +6,8 @@ import App from '../src/App.jsx'
 import { setSession } from '../src/services/session.js'
 
 const PERMISSIONS = {
-  user: ['read', 'generate'],
-  reviewer: ['read', 'generate', 'create', 'validate', 'review'],
+  user: ['take_test'],
+  reviewer: ['take_test', 'read', 'generate', 'create', 'validate', 'review'],
 }
 
 const OVERVIEW = {
@@ -46,6 +46,11 @@ const QUESTION = {
   sources: [],
   revisions: [],
 }
+
+const QUIZ = [1, 2].map((n) => ({
+  question_id: n, content_version: n === 1 ? 1 : 3, question_text: `Quiz question ${n}?`,
+  options: { A: `a${n}`, B: `b${n}`, C: `c${n}`, D: `d${n}` },
+}))
 
 let routes
 let calls
@@ -130,24 +135,26 @@ test('signing in opens the app and sends the token with every request', async ()
   await user.type(screen.getByLabelText('Name'), 'Dr Web')
   await user.type(screen.getByLabelText('Password'), 'right')
   await user.click(screen.getByRole('button', { name: 'Sign in' }))
-  await screen.findByRole('heading', { name: 'Overview' })
-  expect(called('GET /overview')[0].headers.Authorization).toBe('Bearer t1')
+  answer('GET /quiz', { questions: QUIZ })
+  await user.click(await screen.findByRole('button', { name: 'Start test' }))
+  await screen.findByText('Question 1 of 2')
+  expect(called('GET /quiz')[0].headers.Authorization).toBe('Bearer t1')
 })
 
 test('an expired session returns to the sign-in page', async () => {
   answer('GET /overview', [401, { error: { code: 'NOT_SIGNED_IN', message: 'Sign in.' } }])
-  openAs('user')
+  openAs('reviewer')
   expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy()
 })
 
 test('a stopped backend is explained instead of showing a blank page', async () => {
   fetch.mockRejectedValue(new TypeError('failed'))
-  openAs('user')
+  openAs('reviewer')
   expect((await screen.findByRole('alert')).textContent).toMatch(/Cannot reach the backend/)
 })
 
 test('the home page counts AI-checked questions apart from unreviewed ones', async () => {
-  openAs('user')
+  openAs('reviewer')
   const card = async (label) => (await screen.findByText(label)).closest('a')
   expect((await card('Not reviewed')).textContent).toBe('6Not reviewed') // 10 less 4
   expect((await card('AI-checked')).textContent).toBe('4AI-checked')
@@ -155,23 +162,83 @@ test('the home page counts AI-checked questions apart from unreviewed ones', asy
 })
 
 test('an AI-checked question is labelled, and never as verified', async () => {
-  openAs('user', '/questions/7')
+  openAs('reviewer', '/questions/7')
   await screen.findByRole('heading', { name: QUESTION.question_text })
   expect(screen.getByText('AI-checked')).toBeTruthy()
   expect(screen.queryByText('Human verified')).toBeNull()
   expect(screen.getByText(/has not been verified by a human/)).toBeTruthy()
 })
 
-test('a user sees no review controls, a reviewer does', async () => {
-  openAs('user', '/questions/7')
-  await screen.findByRole('heading', { name: QUESTION.question_text })
-  for (const name of ['Verify question', 'Run validation', 'Submit suggestion']) {
-    expect(screen.queryByRole('button', { name })).toBeNull()
-  }
-  cleanup()
+test('a reviewer sees the review controls and can also take a test', async () => {
   openAs('reviewer', '/questions/7')
   expect(await screen.findByRole('button', { name: 'Verify question' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Run validation' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Test' })).toBeTruthy()
+})
+
+test('a user sees only the test: no menu, subjects, topics or other pages', async () => {
+  openAs('user')
+  await screen.findByRole('heading', { name: 'Take a test' })
+  expect(screen.queryAllByRole('link')).toEqual([])
+  expect(screen.queryByText(/subject|topic/i)).toBeNull()
+  expect(calls).toEqual([])
+  for (const path of ['/questions', '/questions/7', '/review', '/generate']) {
+    cleanup()
+    openAs('user', path)
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeTruthy()
+  }
+  expect(calls).toEqual([])
+})
+
+test('answers are kept while moving, sent once, and then explained', async () => {
+  answer('GET /quiz', { questions: QUIZ })
+  answer('POST /quiz', {
+    score: 1, total: 2, withdrawn: 0,
+    results: [
+      { ...QUIZ[0], chosen: 'B', correct_option: 'B', is_correct: true, is_human_verified: true, explanation: 'Because one.' },
+      { ...QUIZ[1], chosen: null, correct_option: 'A', is_correct: false, is_human_verified: false, explanation: null },
+    ],
+  })
+  const user = openAs('user')
+  await user.selectOptions(await screen.findByLabelText('Number of questions'), '5')
+  await user.click(screen.getByRole('button', { name: 'Start test' }))
+  await user.click(await screen.findByRole('radio', { name: /B b1/ }))
+  expect(screen.queryByText(/expected answer|Explanation/)).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Next' }))
+  expect(screen.getByText('Not answered: 1. Unanswered questions count as wrong.')).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Previous' }))
+  expect(screen.getByRole('radio', { name: /B b1/ }).checked).toBe(true)
+  await user.click(screen.getByRole('button', { name: 'Next' }))
+  await user.click(screen.getByRole('button', { name: 'Submit test' }))
+  expect(await screen.findByText('1 of 2 correct')).toBeTruthy()
+  expect(called('GET /quiz')[0].params).toEqual({ count: '5' })
+  expect(called('POST /quiz')[0].body).toEqual({ answers: [
+    { question_id: 1, content_version: 1, chosen: 'B' },
+    { question_id: 2, content_version: 3, chosen: null },
+  ] })
+  expect(screen.getByText('Because one.')).toBeTruthy()
+  expect(screen.getAllByText('expected answer').length).toBe(2)
+  expect(screen.getAllByText(/No person has verified this answer/).length).toBe(1)
+  await user.click(screen.getByRole('button', { name: 'Take another test' }))
+  expect(screen.getByRole('button', { name: 'Start test' })).toBeTruthy()
+})
+
+test('a failed submission keeps the answers', async () => {
+  answer('GET /quiz', { questions: QUIZ.slice(0, 1) })
+  answer('POST /quiz', [503, { error: { code: 'X', message: 'Try again.' } }])
+  const user = openAs('user')
+  await user.click(await screen.findByRole('button', { name: 'Start test' }))
+  await user.click(await screen.findByRole('radio', { name: /B b1/ }))
+  await user.click(screen.getByRole('button', { name: 'Submit test' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('Try again.')
+  expect(screen.getByRole('radio', { name: /B b1/ }).checked).toBe(true)
+})
+
+test('an empty question bank is explained', async () => {
+  answer('GET /quiz', [409, { error: { code: 'NO_QUIZ_QUESTIONS', message: 'No questions are ready.' } }])
+  const user = openAs('user')
+  await user.click(await screen.findByRole('button', { name: 'Start test' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('No questions are ready.')
 })
 
 test('verifying sends the version the reviewer looked at', async () => {
@@ -252,7 +319,7 @@ test('running checks show progress and can be stopped', async () => {
 })
 
 test('a subject without sources cannot be used to generate', async () => {
-  const user = openAs('user', '/generate')
+  const user = openAs('reviewer', '/generate')
   await screen.findByRole('option', { name: 'Skin (9 sources)' })
   await user.selectOptions(screen.getByLabelText('Subject'), '2')
   expect(await screen.findByText(/no checked questions yet/)).toBeTruthy()
@@ -268,7 +335,7 @@ test('a generated question shows its warning and labels each source', async () =
       { question_id: 2, question_text: 'Second source', is_human_verified: false },
     ],
   })
-  const user = openAs('user', '/generate')
+  const user = openAs('reviewer', '/generate')
   await screen.findByRole('option', { name: 'Skin (9 sources)' })
   await user.selectOptions(screen.getByLabelText('Subject'), '1')
   await user.type(screen.getByLabelText('Keyword (optional)'), ' scabies ')
@@ -285,7 +352,7 @@ test('a generated question shows its warning and labels each source', async () =
 
 test('a failed generation shows why and lets the person try again', async () => {
   answer('POST /generation', [502, { error: { code: 'X', message: 'Too close to another.' } }])
-  const user = openAs('user', '/generate')
+  const user = openAs('reviewer', '/generate')
   await screen.findByRole('option', { name: 'Skin (9 sources)' })
   await user.selectOptions(screen.getByLabelText('Subject'), '1')
   await user.click(screen.getByRole('button', { name: 'Generate' }))

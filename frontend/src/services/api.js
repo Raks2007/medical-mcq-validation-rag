@@ -52,6 +52,9 @@ const post = (path, body) => request(path, { method: 'POST', body })
 
 export const signIn = (body) => post('/auth/sign-in', body)
 
+export const startQuiz = (params) => request('/quiz', { params })
+export const markQuiz = (body) => post('/quiz', body)
+
 export const getOverview = () => request('/overview')
 export const listSubjects = () => request('/subjects')
 export const listTopics = (subjectId) => request(`/subjects/${subjectId}/topics`)

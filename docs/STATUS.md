@@ -12,6 +12,7 @@
 - Dataset import through the API; `docs/api/openapi.yaml` generated from the code.
 - AI-checked questions as sources, tried with the real model on a copy of the data: of 50 Skin
   questions, 34 matched the marked answer, 14 were flagged and 2 were unsure.
+- A test for users: random checked questions, marked on the server. Scores are not stored.
 - Batch checks show their progress and can be stopped. Suggestions can be filtered by who made them.
 - Automated tests for the backend, the website and the database rules.
 - One start script, and a backup script whose output was restored and compared.
@@ -39,7 +40,8 @@
 
 ## Confirmed decisions (25 December 2026)
 
-- The roles `user`, `reviewer` and `admin` and their permissions (AR-01).
+- The roles `user`, `reviewer` and `admin` and their permissions (AR-01). Later that day the
+  project owner limited users to taking MCQ tests, without subjects, topics or generation.
 - Reviewers may approve their own corrections (AR-02).
 - Verifying a sample of the questions is enough; the rest are not human verified.
 - Questions may be sources without human review if the AI, not shown the marked answer, chose the

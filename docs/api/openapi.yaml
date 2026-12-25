@@ -43,6 +43,63 @@ paths:
               schema: {}
       security:
       - HTTPBearer: []
+  /api/v1/quiz:
+    get:
+      tags:
+      - Test
+      summary: Start Quiz Endpoint
+      description: Random checked questions, without subject, topic or answer.
+      operationId: start_quiz_endpoint_api_v1_quiz_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: count
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 50
+          minimum: 1
+          default: 10
+          title: Count
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - Test
+      summary: Mark Quiz Endpoint
+      description: The score, the answers and the explanations. Nothing is stored.
+      operationId: mark_quiz_endpoint_api_v1_quiz_post
+      security:
+      - HTTPBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuizSubmission'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/questions/:
     post:
       tags:
@@ -924,6 +981,48 @@ components:
       - decision
       - content_version
       title: QuestionReview
+    QuizAnswer:
+      properties:
+        question_id:
+          type: integer
+          exclusiveMinimum: 0.0
+          title: Question Id
+        content_version:
+          type: integer
+          exclusiveMinimum: 0.0
+          title: Content Version
+          description: The version the person was shown
+        chosen:
+          anyOf:
+          - type: string
+            enum:
+            - A
+            - B
+            - C
+            - D
+          - type: 'null'
+          title: Chosen
+          description: Empty = not answered
+      additionalProperties: false
+      type: object
+      required:
+      - question_id
+      - content_version
+      title: QuizAnswer
+    QuizSubmission:
+      properties:
+        answers:
+          items:
+            $ref: '#/components/schemas/QuizAnswer'
+          type: array
+          maxItems: 50
+          minItems: 1
+          title: Answers
+      additionalProperties: false
+      type: object
+      required:
+      - answers
+      title: QuizSubmission
     SignIn:
       properties:
         name:

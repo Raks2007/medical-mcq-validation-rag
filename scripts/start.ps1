@@ -38,6 +38,6 @@ try {
     }
     throw 'The API stopped. The reason is above.'
 } finally {
-    # /T also ends the child process that a virtual environment's python starts.
-    foreach ($p in $api, $worker) { if ($p -and -not $p.HasExited) { taskkill.exe /PID $p.Id /T /F | Out-Null } }
+    # Ctrl+C may already have ended them, so errors are ignored. /T also ends the child process that a virtual environment's python starts.
+    foreach ($p in $api, $worker) { if ($p -and -not $p.HasExited) { cmd.exe /c "taskkill /PID $($p.Id) /T /F >nul 2>&1" } }
 }

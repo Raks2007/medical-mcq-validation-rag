@@ -153,10 +153,12 @@ test('a stopped backend is explained instead of showing a blank page', async () 
   expect((await screen.findByRole('alert')).textContent).toMatch(/Cannot reach the backend/)
 })
 
-test('the home page counts AI-checked questions apart from unreviewed ones', async () => {
+test('the home page leads with ready questions and still shows the unreviewed ones', async () => {
   openAs('reviewer')
   const card = async (label) => (await screen.findByText(label)).closest('a')
-  expect((await card('Not reviewed')).textContent).toBe('6Not reviewed') // 10 less 4
+  expect((await card('Ready for tests')).textContent).toBe('8Ready for tests') // 4 + 3 + 1
+  expect(screen.getByText(/holds 16 questions/)).toBeTruthy()
+  expect(screen.getByRole('link', { name: '6 not reviewed yet' })).toBeTruthy() // 10 less 4
   expect((await card('AI-checked')).textContent).toBe('4AI-checked')
   expect((await card('Human verified')).textContent).toBe('3Human verified')
 })

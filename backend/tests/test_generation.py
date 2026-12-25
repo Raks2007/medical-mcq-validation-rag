@@ -45,7 +45,7 @@ def test_generation_uses_only_verified_sources(
     body = response.json()
     sources = [s["question_id"] for s in body["sources"]]
     assert len(sources) == 5 and set(sources) <= set(verified) and unverified not in sources
-    assert len(json.loads(fake_llm.prompts[-1])["verified_examples"]) == 5
+    assert len(json.loads(fake_llm.prompts[-1])["examples"]) == 5
     assert "Unverified" not in fake_llm.prompts[-1]
     assert body["is_human_verified"] is False
 
@@ -126,3 +126,92 @@ def test_whole_subject_includes_questions_without_a_topic(
 
     assert sources() == {with_topic, without} and unverified not in sources()
     assert sources(topic_id=topic[1]) == {with_topic}
+
+
+def test_ai_checked_questions_are_sources_but_not_verified(
+        client, generate, make_question, verify, fake_llm, drain, db, topic):
+    checked, disagreed, unsure, reviewed = (
+        make_question(f"{name}?") for name in ("Checked", "Disagreed", "Unsure", "Reviewed"))
+    untouched = make_question("Untouched?")
+    verify(reviewed)
+    drain()
+    for question_id, answer in [(checked, "B. Loop of Henle"), (disagreed, "C. Distal tubule"),
+                                (unsure, "Not sure")]:
+        fake_llm.answer = {"reasoning": "r", "answer": answer, "confidence": 0.9,
+                           "subject_matches": True, "topic_matches": True}
+        client.post(f"/questions/{question_id}/validate")
+        drain()
+
+    def sources():
+        fake_llm.answer = mcq()
+        response = generate()
+        assert response.status_code == 200, response.text
+        return {s["question_id"]: s["is_human_verified"] for s in response.json()["sources"]}
+
+    assert sources() == {checked: False, reviewed: True}
+    detail = client.get(f"/api/v1/questions/{checked}").json()
+    assert (detail["status"], detail["is_ai_checked"], detail["is_human_verified"]) == (
+        "pending_validation", True, False)
+    listed = client.get("/api/v1/questions/",
+                        params={"subject_id": topic[0], "ai_checked": True}).json()
+    assert [q["question_id"] for q in listed["items"]] == [checked]
+    subject = next(s for s in client.get("/api/v1/subjects").json()["items"]
+                   if s["subject_id"] == topic[0])
+    assert (subject["verified_count"], subject["ai_checked_count"]) == (1, 1)
+    assert untouched not in sources()
+
+    # A person's doubt ends the AI-checked state.
+    client.post(f"/api/v1/questions/{checked}/corrections", json={
+        "explanation": "Different.", "content_version": 1}).raise_for_status()
+    assert sources() == {reviewed: True}
+
+
+def test_changed_content_ends_the_ai_checked_state(client, make_question, fake_llm, drain, db):
+    question_id = make_question()
+    fake_llm.answer = {"reasoning": "r", "answer": "B. Loop of Henle", "confidence": 0.9,
+                       "subject_matches": True, "topic_matches": True}
+    client.post(f"/questions/{question_id}/validate")
+    drain()
+    url = f"/api/v1/questions/{question_id}"
+    assert client.get(url).json()["is_ai_checked"] is True
+    correction = client.post(f"{url}/corrections", json={
+        "explanation": "Different.", "content_version": 1}).json()["correction_id"]
+    client.post(f"/api/v1/corrections/{correction}/decision",
+                json={"decision": "approved"}).raise_for_status()
+    client.post(f"/api/v1/corrections/{correction}/apply").raise_for_status()
+    # Back to unreviewed, so only the version tells that the check is outdated.
+    db.execute("UPDATE questions SET status = 'pending_validation' WHERE question_id = %s",
+               (question_id,))
+    db.execute("INSERT INTO validation_results (question_id, validated_content_version, "
+               "validated_content_hash, model_name, prompt_version, validation_status) "
+               "SELECT question_id, validated_content_version, validated_content_hash, "
+               "model_name, prompt_version, validation_status FROM validation_results "
+               "WHERE question_id = %s AND validation_status = 'valid'", (question_id,))
+    question = client.get(url).json()
+    assert (question["content_version"], question["is_ai_checked"]) == (2, False)
+
+
+def test_flagging_removes_an_ai_checked_source(client, generate, make_question, fake_llm, drain):
+    question_id = make_question()
+    fake_llm.answer = {"reasoning": "r", "answer": "B. Loop of Henle", "confidence": 0.9,
+                       "subject_matches": True, "topic_matches": True}
+    client.post(f"/questions/{question_id}/validate")
+    drain()
+    response = client.post(f"/api/v1/questions/{question_id}/review", json={
+        "decision": "flag", "content_version": 1})
+    assert response.status_code == 200
+    assert generate().json()["error"]["code"] == "NO_VERIFIED_SOURCES"
+
+
+def test_ai_checked_generated_question_is_never_a_source(
+        client, generate, make_question, verify, fake_llm, drain):
+    verify(make_question())
+    drain()
+    fake_llm.answer = mcq()
+    generated = generate().json()["question_id"]
+    fake_llm.answer = {"reasoning": "r", "answer": "A. Furosemide", "confidence": 0.9,
+                       "subject_matches": True, "topic_matches": True}
+    assert drain()[0]["validation_status"] == "valid"
+    assert client.get(f"/api/v1/questions/{generated}").json()["is_ai_checked"] is False
+    fake_llm.answer = mcq("Something else about potassium?")
+    assert generated not in [s["question_id"] for s in generate().json()["sources"]]

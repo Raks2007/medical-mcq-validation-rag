@@ -1,6 +1,6 @@
 import { Link, useParams } from 'react-router-dom'
 import { OptionList } from '../../components/OptionList.jsx'
-import { ErrorMessage, Loading, StatusBadge } from '../../components/Status.jsx'
+import { ErrorMessage, Loading, SourceLabel, StatusBadge } from '../../components/Status.jsx'
 import { useApi } from '../../hooks/useApi.js'
 import { useCan } from '../../hooks/useSession.js'
 import { getQuestion, getQuestionCorrections, getValidation } from '../../services/api.js'
@@ -37,7 +37,7 @@ export function QuestionPage() {
       </p>
       <section className="card">
         <div className="meta">
-          <StatusBadge status={question.status} />
+          <StatusBadge status={question.status} aiChecked={question.is_ai_checked} />
           {question.source_type === 'generated' && <span className="badge">AI-generated</span>}
           <span>
             {question.subject_name}
@@ -54,6 +54,8 @@ export function QuestionPage() {
         <p className="prose">{question.explanation || 'No explanation in the source data.'}</p>
         {!question.is_human_verified && (
           <p className="notice notice-warning">
+            {question.is_ai_checked &&
+              'An AI chose the same answer without seeing it. That can still be wrong. '}
             The marked answer has not been verified by a human reviewer.
           </p>
         )}
@@ -61,11 +63,12 @@ export function QuestionPage() {
 
       {question.sources.length > 0 && (
         <section className="card">
-          <h3>Generated from these verified questions</h3>
+          <h3>Generated from these questions</h3>
           <ol>
             {question.sources.map((s) => (
               <li key={s.question_id}>
                 <Link to={`/questions/${s.question_id}`}>{s.question_text}</Link>
+                <SourceLabel verified={s.is_human_verified} />
               </li>
             ))}
           </ol>

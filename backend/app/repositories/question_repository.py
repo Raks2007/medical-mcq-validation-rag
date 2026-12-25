@@ -1,5 +1,6 @@
 from psycopg.rows import dict_row
 
+from app.repositories.catalog_repository import AI_CHECKED
 from app.schemas.question import QuestionCreate
 
 
@@ -72,7 +73,7 @@ def get_question(conn, question_id: int, *, lock: bool = False) -> dict | None:
                    q.generation_request_id, q.question_text, q.explanation, q.choice_type,
                    q.subject_id, s.name AS subject_name, q.topic_id, t.name AS topic_name,
                    q.difficulty, q.status, q.content_version, q.content_hash,
-                   q.created_at, q.updated_at
+                   q.created_at, q.updated_at, {AI_CHECKED} AS is_ai_checked
             FROM questions q
             JOIN subjects s ON s.subject_id = q.subject_id
             LEFT JOIN topics t ON t.topic_id = q.topic_id
@@ -97,21 +98,22 @@ def get_question(conn, question_id: int, *, lock: bool = False) -> dict | None:
 
 def list_questions(conn, *, status: str | None, subject_id: int | None,
                    topic_id: int | None, source_type: str | None, search: str | None,
-                   limit: int, offset: int) -> tuple[int, list[dict]]:
+                   ai_checked: bool | None, limit: int, offset: int) -> tuple[int, list[dict]]:
     pattern = None
     if search:
         escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         pattern = f"%{escaped}%"
-    where = """
+    where = f"""
         WHERE (%(status)s::text IS NULL OR q.status = %(status)s)
           AND (%(subject_id)s::bigint IS NULL OR q.subject_id = %(subject_id)s)
           AND (%(topic_id)s::bigint IS NULL OR q.topic_id = %(topic_id)s)
           AND (%(source_type)s::text IS NULL OR q.source_type = %(source_type)s)
+          AND (%(ai_checked)s::boolean IS NULL OR {AI_CHECKED} = %(ai_checked)s)
           AND (%(pattern)s::text IS NULL OR q.question_text ILIKE %(pattern)s)
     """
     params = {
         "status": status, "subject_id": subject_id, "topic_id": topic_id,
-        "source_type": source_type, "pattern": pattern, "limit": limit, "offset": offset,
+        "source_type": source_type, "ai_checked": ai_checked, "pattern": pattern, "limit": limit, "offset": offset,
     }
     with conn.cursor(row_factory=dict_row) as cursor:
         cursor.execute(f"SELECT count(*) AS total FROM questions q {where}", params)
@@ -119,6 +121,7 @@ def list_questions(conn, *, status: str | None, subject_id: int | None,
         cursor.execute(
             f"""
             SELECT q.question_id, q.question_text, q.source_type, q.status,
+                   {AI_CHECKED} AS is_ai_checked,
                    s.name AS subject_name, t.name AS topic_name,
                    v.validation_status AS latest_validation_status,
                    v.model_name AS latest_validation_model
@@ -190,6 +193,8 @@ def counts(conn) -> dict:
             "SELECT status, count(*) AS n FROM questions GROUP BY status").fetchall()
         generated = cursor.execute(
             "SELECT count(*) AS n FROM questions WHERE source_type = 'generated'").fetchone()
+        ai_checked = cursor.execute(
+            f"SELECT count(*) AS n FROM questions q WHERE {AI_CHECKED}").fetchone()
         corrections = cursor.execute(
             "SELECT count(*) AS n FROM question_corrections WHERE status IN ('pending', 'approved')"
         ).fetchone()
@@ -201,6 +206,7 @@ def counts(conn) -> dict:
         ).fetchone()
     return {
         "questions_by_status": {r["status"]: r["n"] for r in by_status},
+        "ai_checked_questions": ai_checked["n"],
         "generated_questions": generated["n"],
         "open_corrections": corrections["n"],
         "open_jobs": jobs["n"],

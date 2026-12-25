@@ -4,6 +4,7 @@ from app.integrations.llm import LLMClient
 from app.integrations.llm_validator import validate_with_llm
 from app.integrations.mock_validator import validate_question
 from app.repositories import job_repository, question_repository, validation_repository
+from app.services.indexing_service import EMBED_JOB
 
 VALIDATE_JOB = "validate_question"
 
@@ -62,10 +63,14 @@ def process_validation_job(job: dict, llm: LLMClient | None) -> dict:
     with get_db_connection() as conn:
         validation_id = validation_repository.save(conn, question, result)
         # An automated "valid" leaves the status alone: only a human reviewer
-        # can mark a question verified (see review_service).
+        # can mark a question verified (see review_service). It does make the
+        # question AI-checked, so generation may use it once it is indexed.
         if result["validation_status"] == "invalid":
             question_repository.flag_if_pending(
                 conn, question["question_id"], question["content_version"])
+        elif question_repository.get_question(conn, question["question_id"])["is_ai_checked"]:
+            # Ahead of queued batch checks, so sources appear as the batch runs.
+            job_repository.enqueue(conn, EMBED_JOB, question["question_id"], priority=1)
         summary = {
             "question_id": question["question_id"],
             "validation_id": validation_id,

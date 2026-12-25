@@ -14,8 +14,10 @@
 
 ## Pending
 
-- **Human verification.** A sample is enough, but its size is not set and only a few questions are
-  verified so far. It needs a person with medical knowledge.
+- **AI checks.** Sources for generation come from AI-checked or human-verified questions. Few
+  questions are checked so far; it takes about 24 seconds each, so run it one subject at a time.
+- **Human verification** is optional for sources. AI-suggested corrections and generated questions
+  still need a person with medical knowledge.
 - **Damaged source text.** Roughly 1 in 8 stored questions lacks letters ("aery" for "artery").
   The MedMCQA file itself has these errors. They are not repaired automatically, because that would
   rewrite medical content without review.
@@ -24,8 +26,9 @@
 - **Hosting.** The app runs on one computer. Other users need a server and HTTPS.
 - **Validation quality.** On a random sample of 50 questions, `medgemma:4b` picked the marked answer
   in 30 (60%), another answer in 19 (38%) and none in 1. Its confidence was 90% or more even when
-  it differed. Do not run it on all questions: it would flag far too many. A stronger model is
-  needed (`scripts/evaluate_validator.py` compares them).
+  it differed. So expect about 4 in 10 checked questions to be flagged, many without good reason,
+  and some AI-checked answers to be wrong. A stronger model would do better
+  (`scripts/evaluate_validator.py` compares them).
 - Claude has been tested only against simulated responses.
 - Cleanup: `mcq_api` has an extra EXECUTE grant on `lock_leased_job()` that is not in the
   schema files. It is unused and can be revoked by the owner.
@@ -34,12 +37,15 @@
 
 - The roles `user`, `reviewer` and `admin` and their permissions (AR-01).
 - Reviewers may approve their own corrections (AR-02).
-- Verifying a sample of the questions is enough; the rest stay marked "Not reviewed".
+- Verifying a sample of the questions is enough; the rest are not human verified.
+- Questions may be sources without human review if the AI, not shown the marked answer, chose the
+  same one. They are labelled "AI-checked", never "verified". Decided by the project owner; the
+  mentor still has to be told.
 
 ## Choices to confirm
 
 - A whole-question review is stored in `validation_results` with `model_name = 'human-review'`,
   because schema V3 has no review table.
-- Generation proceeds with 1 to 5 verified sources and stops when there are none (AR-10).
+- Generation proceeds with 1 to 5 sources and stops when there are none (AR-10).
 - A generated question is refused when its wording is 85% or more similar to a source, or
   identical to any stored question (AR-11).

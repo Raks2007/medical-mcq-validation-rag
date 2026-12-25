@@ -40,6 +40,7 @@ a { color: var(--accent); overflow-wrap: anywhere; }
 .badge { background: #e8edf5; color: #334155; border-radius: 4px; padding: 2px 8px; font-size: 13px; }
 .badge-validated, .badge-corrected, .badge-applied { background: #dcf5e6; color: #14532d; }
 .badge-flagged, .badge-pending, .badge-approved { background: #fdf0cd; color: #713f12; }
+.badge-ai { background: #dbeafe; color: #1e3a8a; }
 .badge-rejected { background: #fde2e2; color: #7f1d1d; }
 
 .notice { background: #e6eefc; border-radius: 6px; padding: 10px 14px; margin: 12px 0; }

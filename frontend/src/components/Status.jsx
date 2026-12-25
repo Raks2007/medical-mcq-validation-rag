@@ -7,9 +7,14 @@ const LABELS = {
   archived: 'Archived',
 }
 
-export function StatusBadge({ status }) {
+export function StatusBadge({ status, aiChecked }) {
+  if (aiChecked) return <span className="badge badge-ai">AI-checked</span>
   return <span className={`badge badge-${status}`}>{LABELS[status] ?? status}</span>
 }
+
+export const SourceLabel = ({ verified }) => (
+  <span className="muted"> ({verified ? 'human verified' : 'AI-checked'})</span>
+)
 
 export function ErrorMessage({ error }) {
   if (!error) return null

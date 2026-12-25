@@ -1,5 +1,5 @@
-"""RAG question generation: retrieve human-verified questions of the topic,
-let the LLM write a new one, check it, and store it as UNVERIFIED."""
+"""RAG question generation: retrieve human-verified and AI-checked questions, let
+the LLM write a new one, check it, and store it as UNVERIFIED."""
 
 import json
 import re
@@ -33,7 +33,7 @@ MAX_SOURCES = 5
 MAX_SOURCE_SIMILARITY = 0.85
 
 SYSTEM = """You write new medical multiple-choice questions for students.
-Use the verified example questions as your factual basis and as a guide to scope and difficulty.
+Use the example questions as your factual basis and as a guide to scope and difficulty.
 - Write a genuinely new question. Do not copy or lightly reword an example.
 - Use only facts supported by the examples or by well-established medical knowledge.
 - Give four distinct, plausible options with exactly one correct answer.
@@ -80,7 +80,7 @@ def _prompt(subject: str, topic: str | None, keyword: str | None, sources: list[
         "subject": subject,
         "topic": topic,
         "keyword": keyword,
-        "verified_examples": [
+        "examples": [
             {
                 "question": s["question_text"],
                 "options": {o["label"]: o["text"] for o in s["options"]},
@@ -109,18 +109,19 @@ def generate_question(*, subject_id: int, topic_id: int | None, keyword: str | N
 
     query_vector = embedder.embed(f"{subject} {topic or ''} {keyword or ''}", query=True)
     with get_db_connection() as conn:
-        sources = embedding_repository.search_verified(
+        sources = embedding_repository.search_sources(
             conn, vector=query_vector,
             model_name=embedder.model_name, subject_id=subject_id, topic_id=topic_id,
             limit=MAX_SOURCES)
         if not sources:
             raise ConflictError(
-                f"This {'topic' if topic_id else 'subject'} has no human-verified questions "
-                "to build on. Verify some first.", "NO_VERIFIED_SOURCES")
+                f"This {'topic' if topic_id else 'subject'} has no checked questions to "
+                "build on. Run the AI check on some, or verify some, first.", "NO_VERIFIED_SOURCES")
         request_id = generation_repository.create_request(
             conn, subject_id=subject_id, topic_id=topic_id, keyword=keyword,
             model_name=llm.model_name, embedding_model_name=embedder.model_name,
-            retrieval_params={"max_sources": MAX_SOURCES, "retrieved": len(sources)})
+            retrieval_params={"max_sources": MAX_SOURCES, "retrieved": len(sources),
+                              "human_verified": sum(s["is_human_verified"] for s in sources)})
 
     try:
         mcq = llm.complete(SYSTEM, _prompt(subject, topic, keyword, sources), GeneratedMCQ)
@@ -154,7 +155,8 @@ def generate_question(*, subject_id: int, topic_id: int | None, keyword: str | N
         "is_human_verified": False,
         "sources": [
             {"question_id": s["question_id"], "question_text": s["question_text"],
-             "similarity": round(s["similarity"], 3)}
+             "similarity": round(s["similarity"], 3),
+             "is_human_verified": s["is_human_verified"]}
             for s in sources
         ],
     }

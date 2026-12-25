@@ -42,13 +42,14 @@ def list_questions_endpoint(
     subject_id: int | None = Query(default=None, gt=0),
     topic_id: int | None = Query(default=None, gt=0),
     source_type: Literal["medmcqa", "generated", "manual"] | None = None,
+    ai_checked: bool | None = None,
     search: str | None = Query(default=None, max_length=200),
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ):
     return question_service.list_questions(
         status=status, subject_id=subject_id, topic_id=topic_id, source_type=source_type,
-        search=search, limit=limit, offset=offset)
+        ai_checked=ai_checked, search=search, limit=limit, offset=offset)
 
 
 @router.get("/{question_id}")

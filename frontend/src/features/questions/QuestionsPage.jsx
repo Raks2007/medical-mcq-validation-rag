@@ -13,11 +13,13 @@ export function QuestionsPage() {
   const [params, setParams] = useSearchParams()
   const [search, setSearch] = useState(params.get('search') ?? '')
   const [queued, setQueued] = useState(null)
+  const batchSize = params.get('subject_id') ? 100 : 10
   const offset = Number(params.get('offset')) || 0
   const query = {
     status: params.get('status'),
     subject_id: params.get('subject_id'),
     source_type: params.get('source_type'),
+    ai_checked: params.get('ai_checked'),
     search: params.get('search'),
     limit: LIMIT,
     offset,
@@ -39,7 +41,7 @@ export function QuestionsPage() {
   const startBatch = async () => {
     setQueued(null)
     const result = await batch.run({
-      limit: 10,
+      limit: batchSize,
       ...(query.subject_id ? { subject_id: Number(query.subject_id) } : {}),
     })
     if (result) setQueued(result.queued)
@@ -51,14 +53,16 @@ export function QuestionsPage() {
         <h2>Questions</h2>
         {canValidate && (
           <button type="button" onClick={startBatch} disabled={batch.busy}>
-            Validate next 10{query.subject_id ? ' in subject' : ''}
+            {query.subject_id ? 'AI-check up to 100 in this subject' : 'AI-check next 10'}
           </button>
         )}
       </div>
       <ErrorMessage error={batch.error} />
       {queued !== null && (
         <div className="notice" role="status">
-          {queued} validation jobs queued. The background worker processes them.
+          {queued === 0
+            ? 'Every question here has already been checked or reviewed.'
+            : `${queued} questions queued. Each takes about half a minute; you can keep using the app.`}
         </div>
       )}
       <form
@@ -70,9 +74,22 @@ export function QuestionsPage() {
       >
         <label className="field">
           Status
-          <select value={query.status ?? ''} onChange={(e) => setFilter({ status: e.target.value })}>
+          <select
+            value={query.ai_checked === 'true' ? 'ai_checked' : (query.status ?? '')}
+            onChange={(e) =>
+              setFilter(
+                e.target.value === 'ai_checked'
+                  ? { status: '', ai_checked: 'true' }
+                  : {
+                      status: e.target.value,
+                      ai_checked: e.target.value === 'pending_validation' ? 'false' : '',
+                    },
+              )
+            }
+          >
             <option value="">All</option>
             <option value="pending_validation">Not reviewed</option>
+            <option value="ai_checked">AI-checked</option>
             <option value="flagged">Flagged</option>
             <option value="validated">Human verified</option>
             <option value="corrected">Corrected by human</option>
@@ -120,7 +137,7 @@ export function QuestionsPage() {
             <li key={q.question_id} className="card">
               <Link to={`/questions/${q.question_id}`}>{q.question_text}</Link>
               <div className="meta">
-                <StatusBadge status={q.status} />
+                <StatusBadge status={q.status} aiChecked={q.is_ai_checked} />
                 {q.source_type === 'generated' && <span className="badge">AI-generated</span>}
                 <span>{q.subject_name} · {q.topic_name ?? 'no topic'}</span>
                 <span>#{q.question_id}</span>

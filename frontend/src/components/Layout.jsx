@@ -26,8 +26,8 @@ export function Layout() {
         <Outlet />
       </main>
       <footer>
-        AI output is a suggestion. Only questions marked “Human verified” or “Corrected by human”
-        have been approved by a reviewer.
+        AI output is a suggestion. “AI-checked” means an AI chose the same answer without seeing it.
+        Only “Human verified” and “Corrected by human” questions were approved by a reviewer.
       </footer>
     </div>
   )

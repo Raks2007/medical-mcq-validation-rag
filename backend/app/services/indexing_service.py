@@ -13,19 +13,19 @@ def embedding_text(question: dict) -> str:
 
 
 def process_embedding_job(job: dict, embedder: Embedder) -> dict:
-    """Index one human-verified question. Anything else is skipped."""
+    """Index one human-verified or AI-checked question. Anything else is skipped."""
     with get_db_connection() as conn:
         question = question_repository.get_question(conn, job["question_id"])
         if question is None:
             raise NotFoundError("Question not found.")
-        eligible = (question["status"] in VERIFIED_STATUSES
-                    and question["source_type"] != "generated")
+        eligible = question["is_ai_checked"] or (
+            question["status"] in VERIFIED_STATUSES and question["source_type"] != "generated")
         current = embedding_repository.is_current(conn, question, embedder.model_name)
 
     summary = {"question_id": question["question_id"], "model_name": embedder.model_name}
     vector = None
     if not eligible:
-        summary["outcome"] = "skipped_not_verified"
+        summary["outcome"] = "skipped_not_eligible"
     elif current:
         summary["outcome"] = "already_indexed"
     else:

@@ -122,6 +122,14 @@ paths:
             type: string
           - type: 'null'
           title: Source Type
+      - name: ai_checked
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Ai Checked
       - name: search
         in: query
         required: false

@@ -72,12 +72,12 @@ background. Stored questions are never changed.
 
 - The validating AI answers each question without seeing the marked answer or the explanation;
   code then compares the two.
-- Only a human review makes a question verified. An AI "valid" verdict changes nothing; an AI
-  "invalid" verdict can only flag a question that nobody has reviewed.
+- Only a human review makes a question verified. An AI "valid" verdict only labels an
+  unreviewed question "AI-checked"; an AI "invalid" verdict can only flag it.
 - Content changes only when a person approves a correction and then applies it. The previous
   version is kept in `question_revisions`.
-- Generation uses only human-verified questions of the chosen topic, or of the whole subject, and stores its result as
-  unverified. Generated questions are never sources.
+- Generation uses human-verified and AI-checked questions of the chosen topic or whole subject, and
+  labels which is which. Its result is stored as unverified. Generated questions are never sources.
 
 ### Tests
 

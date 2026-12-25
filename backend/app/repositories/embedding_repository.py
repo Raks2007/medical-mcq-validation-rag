@@ -1,6 +1,6 @@
 from psycopg.rows import dict_row
 
-from app.repositories.catalog_repository import VERIFIED_STATUSES
+from app.repositories.catalog_repository import AI_CHECKED, VERIFIED_STATUSES
 
 CONTENT_TYPE = "question_with_options"
 
@@ -34,30 +34,30 @@ def save(conn, question: dict, model_name: str, vector: list[float]) -> int:
     ).fetchone()[0]
 
 
-def search_verified(conn, *, vector: list[float], model_name: str, subject_id: int,
+def search_sources(conn, *, vector: list[float], model_name: str, subject_id: int,
                     topic_id: int | None, limit: int) -> list[dict]:
-    """Nearest human-verified source questions of one topic, or of the whole
-    subject when topic_id is None. The filter runs
-    first (MATERIALIZED), so the ranking is exact and cannot miss rows the way
-    a filtered HNSW scan can."""
+    """Nearest human-verified or AI-checked questions of one topic, or of the
+    whole subject when topic_id is None. The filter runs first (MATERIALIZED),
+    so the ranking is exact and cannot miss rows the way a filtered HNSW scan can."""
     with conn.cursor(row_factory=dict_row) as cursor:
         return cursor.execute(
-            """
+            f"""
             WITH candidates AS MATERIALIZED (
                 SELECT q.question_id, q.question_text, q.explanation,
-                       q.content_version, q.content_hash, e.embedding
+                       q.content_version, q.content_hash, e.embedding,
+                       q.status = ANY(%(statuses)s) AS is_human_verified
                 FROM questions q
                 JOIN question_embeddings e
                   ON e.question_id = q.question_id AND e.is_active
                  AND e.model_name = %(model)s AND e.content_type = %(content_type)s
                  AND e.content_version = q.content_version
-                WHERE q.subject_id = %(subject_id)s 
+                WHERE q.subject_id = %(subject_id)s
                   AND (%(topic_id)s::bigint IS NULL OR q.topic_id = %(topic_id)s)
-                  AND q.status = ANY(%(statuses)s)
+                  AND (q.status = ANY(%(statuses)s) OR {AI_CHECKED})
                   AND q.source_type IN ('medmcqa', 'manual')
             )
             SELECT c.question_id, c.question_text, c.explanation,
-                   c.content_version, c.content_hash,
+                   c.content_version, c.content_hash, c.is_human_verified,
                    (1 - (c.embedding <=> %(vector)s::vector))::float8 AS similarity,
                    question_options_snapshot(c.question_id) AS options
             FROM candidates c

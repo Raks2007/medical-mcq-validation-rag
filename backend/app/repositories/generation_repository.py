@@ -48,7 +48,8 @@ def list_references(conn, question_id: int) -> list[dict]:
         return cursor.execute(
             """
             SELECT r.source_question_id AS question_id, r.source_content_version,
-                   r.similarity_score::float8 AS similarity, r.retrieval_rank, q.question_text
+                   r.similarity_score::float8 AS similarity, r.retrieval_rank, q.question_text,
+                   q.status IN ('validated', 'corrected') AS is_human_verified
             FROM generated_question_references r
             JOIN questions q ON q.question_id = r.source_question_id
             WHERE r.generated_question_id = %s ORDER BY r.retrieval_rank

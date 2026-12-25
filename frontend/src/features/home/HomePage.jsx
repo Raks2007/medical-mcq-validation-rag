@@ -10,7 +10,12 @@ export function HomePage() {
 
   const status = data.questions_by_status
   const cards = [
-    ['Not reviewed', status.pending_validation ?? 0, '/questions?status=pending_validation'],
+    [
+      'Not reviewed',
+      (status.pending_validation ?? 0) - data.ai_checked_questions,
+      '/questions?status=pending_validation&ai_checked=false',
+    ],
+    ['AI-checked', data.ai_checked_questions, '/questions?ai_checked=true'],
     ['Flagged', status.flagged ?? 0, '/questions?status=flagged'],
     ['Human verified', status.validated ?? 0, '/questions?status=validated'],
     ['Corrected by human', status.corrected ?? 0, '/questions?status=corrected'],
@@ -29,7 +34,7 @@ export function HomePage() {
         ))}
       </div>
       <p className="muted">
-        {data.open_jobs} background jobs waiting or running. {data.indexed_questions} verified
+        {data.open_jobs} background jobs waiting or running. {data.indexed_questions}{' '}
         questions indexed for generation.
       </p>
     </>

@@ -1,4 +1,4 @@
-"""Background worker for validation and indexing jobs.
+"""Background worker for validation, indexing and import jobs.
 
     python -m app.workers.validation_worker            # run until Ctrl+C
     python -m app.workers.validation_worker --drain    # stop when the queue is empty
@@ -20,6 +20,7 @@ from app.integrations.embeddings import get_embedder
 from app.integrations.llm import LLMClient, get_llm
 from app.repositories import job_repository
 from app.services.indexing_service import EMBED_JOB, process_embedding_job
+from app.services.ingestion_service import INGEST_JOB, process_ingestion_job
 from app.services.validation_service import VALIDATE_JOB, process_validation_job
 
 logger = logging.getLogger("worker")
@@ -32,6 +33,8 @@ POLL_SECONDS = 3
 def _process(job: dict, llm: LLMClient | None) -> dict:
     if job["job_type"] == VALIDATE_JOB:
         return process_validation_job(job, llm)
+    if job["job_type"] == INGEST_JOB:
+        return process_ingestion_job(job)
     return process_embedding_job(job, get_embedder())
 
 
@@ -41,7 +44,7 @@ def run_one_validation_job() -> dict:
     with get_db_connection() as conn:
         job_repository.recover_expired(conn)
     with get_db_connection() as conn:
-        job = job_repository.claim(conn, WORKER_ID, LEASE, [VALIDATE_JOB, EMBED_JOB])
+        job = job_repository.claim(conn, WORKER_ID, LEASE, [VALIDATE_JOB, EMBED_JOB, INGEST_JOB])
     if job is None:
         return {"status": "idle", "message": "No queued jobs"}
 

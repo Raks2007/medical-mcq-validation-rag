@@ -1,13 +1,17 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import './App.css'
 import { Layout } from './components/Layout.jsx'
+import { SignInPage } from './features/auth/SignInPage.jsx'
 import { GenerationPage } from './features/generation/GenerationPage.jsx'
 import { HomePage } from './features/home/HomePage.jsx'
 import { QuestionPage } from './features/questions/QuestionPage.jsx'
 import { QuestionsPage } from './features/questions/QuestionsPage.jsx'
 import { ReviewPage } from './features/review/ReviewPage.jsx'
+import { useSession } from './hooks/useSession.js'
 
 export default function App() {
+  const session = useSession()
+  if (!session) return <SignInPage />
   return (
     <BrowserRouter>
       <Routes>

@@ -4,16 +4,18 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 
+from app.core.auth import Reviewer, require
 from app.integrations.embeddings import Embedder, get_embedder
 from app.integrations.llm import LLMClient, get_llm
 from app.schemas.review import (
-    CorrectionApply,
     CorrectionDecision,
     GenerationRequest,
+    IngestionRequest,
     ValidationBatch,
 )
 from app.services import (
     generation_service,
+    ingestion_service,
     question_service,
     review_service,
     validation_service,
@@ -42,7 +44,16 @@ def get_job_endpoint(job_id: int):
     return validation_service.get_job(job_id)
 
 
-@router.post("/validation", tags=["Validation"], status_code=202)
+@router.post("/ingestion", tags=["Ingestion"], status_code=202,
+             dependencies=[Depends(require("ingest"))])
+def submit_ingestion_endpoint(request: IngestionRequest):
+    """Import the next questions of the MedMCQA file on the server."""
+    return {"status": "queued", "job_id": ingestion_service.enqueue_ingestion(request.limit),
+            "message": "Dataset import queued"}
+
+
+@router.post("/validation", tags=["Validation"], status_code=202,
+             dependencies=[Depends(require("validate"))])
 def start_validation_endpoint(batch: ValidationBatch):
     job_ids = validation_service.enqueue_validation_batch(batch.subject_id, batch.limit)
     return {"status": "queued", "queued": len(job_ids), "job_ids": job_ids}
@@ -58,16 +69,17 @@ def list_corrections_endpoint(
 
 
 @router.post("/corrections/{correction_id}/decision", tags=["Corrections"])
-def decide_correction_endpoint(correction_id: int, decision: CorrectionDecision):
-    return review_service.decide_correction(correction_id, **decision.model_dump())
+def decide_correction_endpoint(correction_id: int, decision: CorrectionDecision, user: Reviewer):
+    return review_service.decide_correction(
+        correction_id, reviewer=user.name, **decision.model_dump())
 
 
 @router.post("/corrections/{correction_id}/apply", tags=["Corrections"])
-def apply_correction_endpoint(correction_id: int, request: CorrectionApply):
-    return review_service.apply_correction(correction_id, reviewer=request.reviewer)
+def apply_correction_endpoint(correction_id: int, user: Reviewer):
+    return review_service.apply_correction(correction_id, reviewer=user.name)
 
 
-@router.post("/generation", tags=["Generation"])
+@router.post("/generation", tags=["Generation"], dependencies=[Depends(require("generate"))])
 def generate_question_endpoint(
     request: GenerationRequest,
     llm: Annotated[LLMClient | None, Depends(get_llm)],

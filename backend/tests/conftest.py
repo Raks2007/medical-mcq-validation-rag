@@ -6,6 +6,7 @@ They write data, so they refuse any database not named *_test.
 """
 
 import os
+import tempfile
 
 os.environ.update(
     DB_HOST=os.getenv("TEST_DB_HOST", "127.0.0.1"),
@@ -14,6 +15,8 @@ os.environ.update(
     DB_USER=os.getenv("TEST_DB_USER", "mcq_api"),
     DB_PASSWORD=os.getenv("TEST_DB_PASSWORD", ""),
     LLM_PROVIDER="mock",
+    EMBEDDING_PROVIDER="lexical",
+    USERS_FILE=os.path.join(tempfile.mkdtemp(prefix="mcq-test-"), "users.json"),
 )
 
 import uuid  # noqa: E402
@@ -21,6 +24,7 @@ import uuid  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
+from app.core import auth  # noqa: E402
 from app.core.database import get_db_connection  # noqa: E402
 from app.integrations import llm as llm_module  # noqa: E402
 from app.main import app  # noqa: E402
@@ -47,8 +51,20 @@ class FakeLLM:
 
 
 @pytest.fixture
-def client():
+def anonymous():
     return TestClient(app)
+
+
+@pytest.fixture(scope="session")
+def admin_token():
+    auth.save_user("Dr Test", "admin", "a test password")
+    return auth.sign_in("Dr Test", "a test password")["token"]
+
+
+@pytest.fixture
+def client(admin_token):
+    """Signed in as the administrator "Dr Test"."""
+    return TestClient(app, headers={"Authorization": f"Bearer {admin_token}"})
 
 
 @pytest.fixture
@@ -106,7 +122,7 @@ def make_question(client, topic):
 def verify(client):
     def run(question_id, version=1):
         response = client.post(f"/api/v1/questions/{question_id}/review", json={
-            "decision": "verify", "reviewer": "Dr Test", "content_version": version})
+            "decision": "verify", "content_version": version})
         assert response.status_code == 200, response.text
     return run
 

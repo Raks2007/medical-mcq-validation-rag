@@ -5,8 +5,9 @@ pydantic>=2.14,<3
 python-dotenv>=1.2,<2
 anthropic>=2.25,<3
 httpx>=0.29,<1
-# scripts/import_medmcqa.py
+# dataset import
 pandas>=3.1,<4
 pyarrow>=27
-# tests
+# tests and scripts/export_openapi.py
 pytest>=9.2,<10
+PyYAML>=6

@@ -1,7 +1,8 @@
 from typing import Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
+from app.core.auth import Reviewer, require
 from app.schemas.question import QuestionCreate
 from app.schemas.review import CorrectionProposal, QuestionReview
 from app.services import question_service, review_service, validation_service
@@ -11,19 +12,20 @@ from app.workers.validation_worker import run_one_validation_job
 router = APIRouter(prefix="/questions", tags=["Questions"])
 
 
-@router.post("/")
+@router.post("/", dependencies=[Depends(require("create"))])
 def create_question_endpoint(question: QuestionCreate):
     question_id = question_service.create_question_service(question)
     return {"message": "Question created successfully", "question_id": question_id}
 
 
-@router.post("/worker/run-one", tags=["Jobs"])
+@router.post("/worker/run-one", tags=["Jobs"], dependencies=[Depends(require("run_worker"))])
 def run_validation_worker_endpoint():
     """Process one queued job in this request (development helper)."""
     return run_one_validation_job()
 
 
-@router.post("/{question_id}/validate", tags=["Validation"])
+@router.post("/{question_id}/validate", tags=["Validation"],
+             dependencies=[Depends(require("validate"))])
 def enqueue_validation_endpoint(question_id: int):
     job_id, created = validation_service.enqueue_validation(question_id)
     return {
@@ -60,8 +62,9 @@ def get_question_validation_endpoint(question_id: int):
 
 
 @router.post("/{question_id}/review", tags=["Review"])
-def review_question_endpoint(question_id: int, review: QuestionReview):
-    return review_service.review_question(question_id, **review.model_dump())
+def review_question_endpoint(question_id: int, review: QuestionReview, user: Reviewer):
+    return review_service.review_question(
+        question_id, reviewer=user.name, **review.model_dump())
 
 
 @router.get("/{question_id}/corrections", tags=["Corrections"])
@@ -70,9 +73,9 @@ def get_question_corrections_endpoint(question_id: int):
 
 
 @router.post("/{question_id}/corrections", tags=["Corrections"], status_code=201)
-def propose_correction_endpoint(question_id: int, proposal: CorrectionProposal):
+def propose_correction_endpoint(question_id: int, proposal: CorrectionProposal, user: Reviewer):
     changes = proposal.model_dump(
         include={"question_text", "explanation", "correct_option", "options"}, exclude_none=True)
     return review_service.propose_correction(
-        question_id, reviewer=proposal.reviewer, note=proposal.note,
+        question_id, reviewer=user.name, note=proposal.note,
         content_version=proposal.content_version, changes=changes)

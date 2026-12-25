@@ -1,17 +1,24 @@
 import logging
+from pathlib import Path
 
 import psycopg
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
+from app.api.routes.auth import router as auth_router
 from app.api.routes.questions import router as questions_router
 from app.api.routes.v1 import router as v1_router
 from app.core import config
+from app.core.auth import require
 from app.core.database import get_db_connection
 from app.core.errors import register_error_handlers
 
 logger = logging.getLogger(__name__)
+
+# Built with `npm run build`. If it exists, this server also serves the website.
+FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+_NOT_PAGES = ("/api/", "/docs", "/redoc", "/openapi.json", "/health", "/db-health")
 
 app = FastAPI(
     title="Medical MCQ Validation and RAG Generation API",
@@ -20,9 +27,11 @@ app = FastAPI(
 )
 
 register_error_handlers(app)
-app.include_router(questions_router, prefix="/api/v1")
-app.include_router(v1_router, prefix="/api/v1")
-app.include_router(questions_router, include_in_schema=False)  # original paths
+signed_in = [Depends(require("read"))]  # routes add stricter permissions
+app.include_router(auth_router, prefix="/api/v1")
+app.include_router(questions_router, prefix="/api/v1", dependencies=signed_in)
+app.include_router(v1_router, prefix="/api/v1", dependencies=signed_in)
+app.include_router(questions_router, include_in_schema=False, dependencies=signed_in)  # original paths
 
 app.add_middleware(
     CORSMiddleware,
@@ -31,6 +40,21 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def serve_frontend(request: Request, call_next):
+    """A browser opening a page gets the website; every other request is an API
+    call. The two share paths such as /questions/5."""
+    path = request.url.path
+    if request.method == "GET" and (FRONTEND_DIR / "index.html").is_file():
+        file = (FRONTEND_DIR / path.lstrip("/")).resolve()
+        if file.is_file() and file.is_relative_to(FRONTEND_DIR.resolve()):
+            return FileResponse(file)
+        if "text/html" in request.headers.get("accept", "") and not path.startswith(_NOT_PAGES):
+            return FileResponse(FRONTEND_DIR / "index.html",
+                                headers={"Cache-Control": "no-cache"})
+    return await call_next(request)
 
 
 @app.get("/")

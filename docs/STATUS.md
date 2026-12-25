@@ -1,38 +1,35 @@
-# Status (24 December 2026)
+# Status (25 December 2026)
 
 ## Completed
 
-- Worker error `permission denied for table background_jobs` fixed in the worker. It called
-  `lock_leased_job()`, an internal helper that runs with the caller's rights and needs UPDATE
-  on the table. The worker now uses only the granted SECURITY DEFINER functions. No database
-  permissions were changed.
-- Worker runs as its own process, handles validation and indexing jobs, recovers expired
-  leases, and retries failures.
-- Validation results, job status, batch validation, question list and detail.
-- Human review: verify, flag, reject; propose, approve, reject and apply corrections.
-- React frontend: overview, questions, review, generation.
-- RAG generation: retrieval, structured output, checks, provenance, stored as unverified.
-- AI providers: Ollama (free, local) and Claude. Ollama (`medgemma:4b`, CPU only) has validated
-  one real question; real generation is untested. Claude is tested only against simulated responses.
+- Worker error `permission denied for table background_jobs`, fixed in the worker without changing
+  database permissions.
+- Validation, job status, batch validation, human review, corrections, question list and detail.
+- Sign-in with roles. The reviewer's name now comes from the account.
+- AI validation is blind: the model answers without seeing the marked answer, and code compares.
+- RAG generation, run with the real local model (`medgemma:4b`) on a test database.
+- Search by meaning with `nomic-embed-text`.
+- Dataset import through the API; `docs/api/openapi.yaml` generated from the code.
+- One start script, and a backup script whose output was restored and compared.
 
 ## Pending
 
-- Run validation and generation with a real AI provider (Ollama must be
-  installed, or Claude needs a key; AR-06).
-- Replace the lexical embedder with a semantic model (AR-07). The current one matches shared
-  words, not meaning. The vector size is fixed at 768 by the schema.
-- Authentication and roles (AR-01). Reviewer names are self-declared, so keep the API on
-  localhost until this exists.
-- `POST /api/v1/ingestion`. Import still runs through `backend/scripts/import_medmcqa.py`.
-- 2,608 of 5,001 stored questions have no topic in the dataset. Generation works per topic, so
-  they cannot be sources.
-- `docs/api/openapi.yaml` does not yet describe the implemented responses and the review
-  endpoints; `/docs` on the running API does.
+- **Human verification.** No question is verified yet, so generation has nothing to build on. It
+  needs a person with medical knowledge.
+- **Damaged source text.** Roughly 1 in 8 stored questions lacks letters ("aery" for "artery").
+  The MedMCQA file itself has these errors. They are not repaired automatically, because that would
+  rewrite medical content without review.
+- **Topics.** 2,608 of 5,001 questions have no topic in the dataset, so they cannot be sources.
+  Assigning topics needs review, too.
+- **Hosting.** The app runs on one computer. Other users need a server and HTTPS.
+- Claude has been tested only against simulated responses.
 - Cleanup: `mcq_api` has an extra EXECUTE grant on `lock_leased_job()` that is not in the
   schema files. It is unused and can be revoked by the owner.
 
 ## Choices to confirm
 
+- Roles and permissions (AR-01, AR-02), including whether a reviewer may approve their own proposal.
+  Today they may.
 - A whole-question review is stored in `validation_results` with `model_name = 'human-review'`,
   because schema V3 has no review table.
 - Generation proceeds with 1 to 5 verified sources and stops when there are none (AR-10).

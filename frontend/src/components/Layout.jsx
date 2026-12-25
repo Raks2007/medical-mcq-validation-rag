@@ -1,6 +1,9 @@
 import { NavLink, Outlet } from 'react-router-dom'
+import { useSession } from '../hooks/useSession.js'
+import { setSession } from '../services/session.js'
 
 export function Layout() {
+  const session = useSession()
   return (
     <div className="app">
       <header>
@@ -14,6 +17,10 @@ export function Layout() {
           <NavLink to="/review">Review</NavLink>
           <NavLink to="/generate">Generate</NavLink>
         </nav>
+        <div className="account">
+          <span>{session?.name} ({session?.role})</span>
+          <button type="button" className="secondary" onClick={() => setSession(null)}>Sign out</button>
+        </div>
       </header>
       <main>
         <Outlet />

@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router-dom'
 import { OptionList } from '../../components/OptionList.jsx'
 import { ErrorMessage, Loading, StatusBadge } from '../../components/Status.jsx'
 import { useApi } from '../../hooks/useApi.js'
+import { useCan } from '../../hooks/useSession.js'
 import { getQuestion, getQuestionCorrections, getValidation } from '../../services/api.js'
 import { CorrectionCard } from '../review/CorrectionCard.jsx'
 import { ProposeCorrection } from '../review/ProposeCorrection.jsx'
@@ -19,6 +20,7 @@ const load = (id) => async () => {
 
 export function QuestionPage() {
   const { questionId } = useParams()
+  const canReview = useCan('review')
   const { data, error, loading, reload } = useApi(load(questionId), questionId)
   if (loading) return <Loading />
   if (error) return <ErrorMessage error={error} />
@@ -86,8 +88,12 @@ export function QuestionPage() {
         </section>
       )}
 
-      <ReviewPanel key={`r${formKey}`} question={question} hasOpen={open.length > 0} onDone={reload} />
-      <ProposeCorrection key={`p${formKey}`} question={question} onDone={reload} />
+      {canReview && (
+        <>
+          <ReviewPanel key={`r${formKey}`} question={question} hasOpen={open.length > 0} onDone={reload} />
+          <ProposeCorrection key={`p${formKey}`} question={question} onDone={reload} />
+        </>
+      )}
 
       {question.revisions.length > 0 && (
         <section className="card">

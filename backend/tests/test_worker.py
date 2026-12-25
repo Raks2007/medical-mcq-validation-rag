@@ -9,9 +9,9 @@ from app.services import validation_service
 from app.workers.validation_worker import run_one_validation_job
 
 # make_question marks B as correct.
-VALID = {"reasoning": "ok", "answer": "B", "confidence": 0.97, "is_sound": True,
+VALID = {"reasoning": "ok", "answer": "B. Loop of Henle", "confidence": 0.97,
          "subject_matches": True, "topic_matches": True}
-INVALID = VALID | {"answer": "C", "reasoning": "C is right"}
+INVALID = VALID | {"answer": "C. Distal tubule", "reasoning": "C is right"}
 
 
 def question_state(db, question_id):
@@ -85,8 +85,7 @@ def test_model_never_sees_the_marked_answer(client, make_question, fake_llm, dra
 
 
 @pytest.mark.parametrize("change", [
-    {"answer": None}, {"is_sound": False}, {"confidence": 0.3},
-    {"answer": "C", "is_sound": False}])
+    {"answer": "Not sure"}, {"confidence": 0.3}])
 def test_unsure_ai_answer_needs_review(client, make_question, fake_llm, drain, db, change):
     fake_llm.answer = VALID | change
     question_id = make_question()

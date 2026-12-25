@@ -3,11 +3,13 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Pager } from '../../components/Pager.jsx'
 import { ErrorMessage, Loading, StatusBadge } from '../../components/Status.jsx'
 import { useAction, useApi } from '../../hooks/useApi.js'
+import { useCan } from '../../hooks/useSession.js'
 import { listQuestions, listSubjects, validateBatch } from '../../services/api.js'
 
 const LIMIT = 20
 
 export function QuestionsPage() {
+  const canValidate = useCan('validate')
   const [params, setParams] = useSearchParams()
   const [search, setSearch] = useState(params.get('search') ?? '')
   const [queued, setQueued] = useState(null)
@@ -47,9 +49,11 @@ export function QuestionsPage() {
     <>
       <div className="title-row">
         <h2>Questions</h2>
-        <button type="button" onClick={startBatch} disabled={batch.busy}>
-          Validate next 10{query.subject_id ? ' in subject' : ''}
-        </button>
+        {canValidate && (
+          <button type="button" onClick={startBatch} disabled={batch.busy}>
+            Validate next 10{query.subject_id ? ' in subject' : ''}
+          </button>
+        )}
       </div>
       <ErrorMessage error={batch.error} />
       {queued !== null && (

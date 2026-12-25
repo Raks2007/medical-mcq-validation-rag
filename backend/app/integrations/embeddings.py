@@ -1,16 +1,24 @@
-"""Embedding integration.
+"""Embedding integration. EMBEDDING_PROVIDER selects one:
 
-LexicalEmbedder hashes words, word pairs and character trigrams into 768
+ollama: OllamaEmbedder runs nomic-embed-text locally and matches meaning.
+
+lexical (default): LexicalEmbedder hashes words, word pairs and character trigrams into 768
 dimensions (the size fixed by question_embeddings.embedding). It is offline
 and deterministic, and matches shared vocabulary, NOT meaning: "MI" and
-"heart attack" are unrelated to it. A semantic model can replace it by
-implementing Embedder under a new model_name; vectors are stored per model.
+"heart attack" are unrelated to it.
+
+Vectors are stored per model_name. After switching, run scripts/reindex.py.
 """
 
 import hashlib
 import math
 import re
+from functools import lru_cache
 from typing import Protocol
+
+from app.core import config
+from app.core.errors import DependencyUnavailableError, UpstreamResponseError
+from app.integrations.ollama import OllamaClient
 
 DIMENSIONS = 768
 
@@ -23,13 +31,15 @@ _STOPWORDS = frozenset(
 class Embedder(Protocol):
     model_name: str
 
-    def embed(self, text: str) -> list[float]: ...
+    def embed(self, text: str, *, query: bool = False) -> list[float]:
+        """`query` is True for a search text and False for a stored one."""
+        ...
 
 
 class LexicalEmbedder:
     model_name = "lexical-hash-768-v1"
 
-    def embed(self, text: str) -> list[float]:
+    def embed(self, text: str, *, query: bool = False) -> list[float]:
         words = [w for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in _STOPWORDS]
         vector = [0.0] * DIMENSIONS
         for word in words:
@@ -52,8 +62,31 @@ class LexicalEmbedder:
         vector[(digest >> 1) % DIMENSIONS] += weight if digest & 1 else -weight
 
 
-_embedder = LexicalEmbedder()
+class OllamaEmbedder:
+    model_name = "nomic-embed-text"
+
+    def __init__(self, client: OllamaClient):
+        self._client = client
+
+    def embed(self, text: str, *, query: bool = False) -> list[float]:
+        # The model was trained with these prefixes.
+        prefix = "search_query: " if query else "search_document: "
+        vectors = self._client.embed(self.model_name, prefix + text)
+        if len(vectors) != 1 or len(vectors[0]) != DIMENSIONS:
+            raise UpstreamResponseError("The embedding model returned an unexpected result.")
+        return vectors[0]
+
+
+@lru_cache(maxsize=1)
+def _ollama_embedder(base_url: str, cpu_only: bool) -> OllamaEmbedder:
+    return OllamaEmbedder(OllamaClient(base_url, cpu_only))
 
 
 def get_embedder() -> Embedder:
-    return _embedder
+    provider = config.embedding_provider()
+    if provider == "lexical":
+        return LexicalEmbedder()
+    if provider == "ollama":
+        return _ollama_embedder(config.ollama_base_url(), config.ollama_cpu_only())
+    raise DependencyUnavailableError(
+        f"Unknown EMBEDDING_PROVIDER '{provider}'.", "AI_PROVIDER_NOT_CONFIGURED")

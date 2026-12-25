@@ -23,6 +23,21 @@ class AppError(Exception):
             self.code = code
 
 
+class UnauthorizedError(AppError):
+    status_code = 401
+    code = "NOT_SIGNED_IN"
+
+
+class ForbiddenError(AppError):
+    status_code = 403
+    code = "FORBIDDEN"
+
+
+class TooManyRequestsError(AppError):
+    status_code = 429
+    code = "TOO_MANY_ATTEMPTS"
+
+
 class NotFoundError(AppError):
     status_code = 404
     code = "RESOURCE_NOT_FOUND"

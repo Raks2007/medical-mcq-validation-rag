@@ -27,6 +27,15 @@ def ollama_cpu_only() -> bool:
     return os.getenv("OLLAMA_CPU_ONLY", "").strip().lower() in ("1", "true", "yes")
 
 
+def embedding_provider() -> str:
+    return os.getenv("EMBEDDING_PROVIDER", "").strip().lower() or "lexical"
+
+
+def users_file() -> Path:
+    default = Path(__file__).resolve().parents[2] / "users.json"
+    return Path(os.getenv("USERS_FILE", "").strip() or default)
+
+
 def cors_origins() -> list[str]:
     raw = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
     return [origin.strip() for origin in raw.split(",") if origin.strip()]

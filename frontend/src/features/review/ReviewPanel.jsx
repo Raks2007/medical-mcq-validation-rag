@@ -1,20 +1,18 @@
 import { useState } from 'react'
-import { ReviewerField } from '../../components/ReviewerField.jsx'
 import { ErrorMessage } from '../../components/Status.jsx'
 import { useAction } from '../../hooks/useApi.js'
-import { useReviewer } from '../../hooks/useReviewer.js'
+import { useSession } from '../../hooks/useSession.js'
 import { reviewQuestion } from '../../services/api.js'
 
 export function ReviewPanel({ question, hasOpen, onDone }) {
-  const [reviewer, setReviewer] = useReviewer()
+  const session = useSession()
   const [note, setNote] = useState('')
   const review = useAction(reviewQuestion)
-  const ready = reviewer.trim() !== '' && !review.busy
+  const ready = !review.busy
 
   const submit = async (decision) => {
     const result = await review.run(question.question_id, {
       decision,
-      reviewer,
       note: note || null,
       content_version: question.content_version,
     })
@@ -31,7 +29,7 @@ export function ReviewPanel({ question, hasOpen, onDone }) {
         Verify only if you have checked the marked answer and the explanation yourself. Verified
         questions become sources for generation.
       </p>
-      <ReviewerField value={reviewer} onChange={setReviewer} />
+      <p className="muted">Your decision is recorded as {session?.name}.</p>
       <label className="field">
         Note (optional)
         <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} />

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ErrorMessage } from '../../components/Status.jsx'
 import { useAction } from '../../hooks/useApi.js'
+import { useCan } from '../../hooks/useSession.js'
 import { getJob, validateQuestion } from '../../services/api.js'
 
 const VERDICTS = {
@@ -13,6 +14,7 @@ const VERDICTS = {
 const TYPES = { human: 'Human review', llm: 'AI suggestion', mock: 'No AI check performed' }
 
 export function ValidationPanel({ questionId, validation, onDone }) {
+  const canValidate = useCan('validate')
   const [job, setJob] = useState(null)
   const start = useAction(validateQuestion)
   const [pollError, setPollError] = useState(null)
@@ -42,9 +44,11 @@ export function ValidationPanel({ questionId, validation, onDone }) {
     <section className="card">
       <div className="title-row">
         <h3>Validation history</h3>
-        <button type="button" onClick={run} disabled={start.busy || (active && !pollError)}>
-          {active && !pollError ? 'Validating…' : 'Run validation'}
-        </button>
+        {canValidate && (
+          <button type="button" onClick={run} disabled={start.busy || (active && !pollError)}>
+            {active && !pollError ? 'Validating…' : 'Run validation'}
+          </button>
+        )}
       </div>
       <ErrorMessage error={start.error ?? pollError} />
       {active && !pollError && (

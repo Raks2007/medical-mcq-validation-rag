@@ -80,3 +80,6 @@ details form { margin-top: 12px; }
 .changes dd { margin: 2px 0; padding: 6px 10px; border-radius: 4px; white-space: pre-line; overflow-wrap: anywhere; }
 .before { background: #fdecec; text-decoration: line-through; }
 .after { background: #e3f6ea; }
+.account { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+.sign-in { max-width: 380px; margin: 10vh auto 0; }
+.sign-in h1 { margin-top: 0; font-size: 24px; }

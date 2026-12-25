@@ -1,14 +1,11 @@
 import { useState } from 'react'
-import { ReviewerField } from '../../components/ReviewerField.jsx'
 import { ErrorMessage } from '../../components/Status.jsx'
 import { useAction } from '../../hooks/useApi.js'
-import { useReviewer } from '../../hooks/useReviewer.js'
 import { proposeCorrection } from '../../services/api.js'
 
 export function ProposeCorrection({ question, onDone }) {
   const marked = question.options.filter((o) => o.is_correct).map((o) => o.option_label)
   const original = Object.fromEntries(question.options.map((o) => [o.option_label, o.option_text]))
-  const [reviewer, setReviewer] = useReviewer()
   const [text, setText] = useState(question.question_text)
   const [explanation, setExplanation] = useState(question.explanation ?? '')
   const [options, setOptions] = useState(original)
@@ -30,7 +27,6 @@ export function ProposeCorrection({ question, onDone }) {
     e.preventDefault()
     const result = await propose.run(question.question_id, {
       ...changes,
-      reviewer,
       note: note || null,
       content_version: question.content_version,
     })
@@ -77,9 +73,8 @@ export function ProposeCorrection({ question, onDone }) {
           Reason for the change
           <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} />
         </label>
-        <ReviewerField value={reviewer} onChange={setReviewer} />
         <ErrorMessage error={propose.error} />
-        <button type="submit" disabled={!changed || !reviewer.trim() || propose.busy}>
+        <button type="submit" disabled={!changed || propose.busy}>
           Submit suggestion
         </button>
       </form>

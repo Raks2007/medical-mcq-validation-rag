@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ProposedChanges } from '../../components/ProposedChanges.jsx'
-import { ReviewerField } from '../../components/ReviewerField.jsx'
 import { ErrorMessage } from '../../components/Status.jsx'
 import { useAction } from '../../hooks/useApi.js'
-import { useReviewer } from '../../hooks/useReviewer.js'
+import { useCan } from '../../hooks/useSession.js'
 import { applyCorrection, decideCorrection } from '../../services/api.js'
 
 const STATUS = {
@@ -17,20 +16,20 @@ const STATUS = {
 
 /** `question` is the current content, to compare with; null when unknown. */
 export function CorrectionCard({ correction: c, question, showQuestion, onChange }) {
-  const [reviewer, setReviewer] = useReviewer()
+  const canReview = useCan('review')
   const [note, setNote] = useState('')
   const [confirming, setConfirming] = useState(false)
   const decide = useAction(decideCorrection)
   const apply = useAction(applyCorrection)
   const busy = decide.busy || apply.busy
-  const ready = reviewer.trim() !== '' && !busy
+  const ready = !busy
   const human = c.validation_details.validator_type === 'human'
 
   const onDecide = async (decision) => {
-    if (await decide.run(c.correction_id, { decision, reviewer, note: note || null })) onChange()
+    if (await decide.run(c.correction_id, { decision, note: note || null })) onChange()
   }
   const onApply = async () => {
-    if (await apply.run(c.correction_id, { reviewer })) onChange()
+    if (await apply.run(c.correction_id)) onChange()
     setConfirming(false)
   }
 
@@ -55,10 +54,7 @@ export function CorrectionCard({ correction: c, question, showQuestion, onChange
       {c.superseded_reason && <p className="muted">{c.superseded_reason}</p>}
 
       <ErrorMessage error={decide.error ?? apply.error} />
-      {(c.status === 'pending' || c.status === 'approved') && (
-        <ReviewerField value={reviewer} onChange={setReviewer} />
-      )}
-      {c.status === 'pending' && (
+      {canReview && c.status === 'pending' && (
         <>
           <label className="field">
             Note (optional)
@@ -74,12 +70,12 @@ export function CorrectionCard({ correction: c, question, showQuestion, onChange
           </div>
         </>
       )}
-      {c.status === 'approved' && !confirming && (
+      {canReview && c.status === 'approved' && !confirming && (
         <button type="button" disabled={!ready} onClick={() => setConfirming(true)}>
           Apply to question
         </button>
       )}
-      {c.status === 'approved' && confirming && (
+      {canReview && c.status === 'approved' && confirming && (
         <div className="notice notice-warning">
           <p>This changes the stored question. The current version is kept in its history.</p>
           <div className="actions">

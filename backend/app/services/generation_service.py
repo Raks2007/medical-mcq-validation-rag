@@ -106,8 +106,11 @@ def generate_question(*, subject_id: int, topic_id: int, keyword: str | None,
         topic = catalog_repository.get_topic_name(conn, subject_id, topic_id)
         if topic is None:
             raise InvalidRequestError("The topic does not belong to the subject.")
+
+    query_vector = embedder.embed(f"{subject} {topic} {keyword or ''}", query=True)
+    with get_db_connection() as conn:
         sources = embedding_repository.search_verified(
-            conn, vector=embedder.embed(f"{subject} {topic} {keyword or ''}"),
+            conn, vector=query_vector,
             model_name=embedder.model_name, subject_id=subject_id, topic_id=topic_id,
             limit=MAX_SOURCES)
         if not sources:

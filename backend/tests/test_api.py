@@ -108,7 +108,7 @@ def test_ollama_client_maps_responses():
 
     assert ollama(handler).complete("s", "p", Answer).text == "hi"
     assert seen["path"] == "/api/chat" and seen["body"]["stream"] is False
-    assert seen["body"]["format"] == Answer.model_json_schema()
+    assert seen["body"]["format"]["properties"]["text"]["maxLength"] == 1200
     assert "num_gpu" not in seen["body"]["options"]
     ollama(handler, cpu_only=True).complete("s", "p", Answer)
     assert seen["body"]["options"]["num_gpu"] == 0

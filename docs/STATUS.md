@@ -22,6 +22,10 @@
 - **Topics.** 2,608 of 5,001 questions have no topic in the dataset, so they cannot be sources.
   Assigning topics needs review, too.
 - **Hosting.** The app runs on one computer. Other users need a server and HTTPS.
+- **Validation quality.** On a random sample of 50 questions, `medgemma:4b` picked the marked answer
+  in 30 (60%), another answer in 19 (38%) and none in 1. Its confidence was 90% or more even when
+  it differed. Do not run it on all questions: it would flag far too many. A stronger model is
+  needed (`scripts/evaluate_validator.py` compares them).
 - Claude has been tested only against simulated responses.
 - Cleanup: `mcq_api` has an extra EXECUTE grant on `lock_leased_job()` that is not in the
   schema files. It is unused and can be revoked by the owner.

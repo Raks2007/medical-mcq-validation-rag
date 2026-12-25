@@ -22,7 +22,13 @@ $common = @{ FilePath = $python; WorkingDirectory = (Join-Path $root 'backend');
 $api = Start-Process @common -ArgumentList '-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', $Port
 $worker = $null
 try {
-    Write-Host "Website: http://127.0.0.1:$Port  (Ctrl+C stops everything)"
+    Write-Host 'Starting. This can take a minute...'
+    $ready = $false
+    while (-not $ready -and -not $api.HasExited) {
+        try { $ready = (Invoke-WebRequest "http://127.0.0.1:$Port/health" -UseBasicParsing -TimeoutSec 3).StatusCode -eq 200 }
+        catch { Start-Sleep 1 }
+    }
+    if ($ready) { Write-Host "Ready: open http://127.0.0.1:$Port  (Ctrl+C stops everything)" -ForegroundColor Green }
     while (-not $api.HasExited) {
         if (-not $worker -or $worker.HasExited) {
             if ($worker) { Write-Host 'The worker stopped (reason above). Trying again in 30 seconds.'; Start-Sleep 30 }

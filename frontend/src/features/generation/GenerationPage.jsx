@@ -1,0 +1,110 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { OptionList } from '../../components/OptionList.jsx'
+import { ErrorMessage } from '../../components/Status.jsx'
+import { useAction, useApi } from '../../hooks/useApi.js'
+import { generateQuestion, listSubjects, listTopics } from '../../services/api.js'
+
+const noTopics = async () => ({ items: [] })
+
+export function GenerationPage() {
+  const [subjectId, setSubjectId] = useState('')
+  const [topicId, setTopicId] = useState('')
+  const [keyword, setKeyword] = useState('')
+  const [result, setResult] = useState(null)
+  const subjects = useApi(listSubjects, 'subjects')
+  const topics = useApi(subjectId ? () => listTopics(subjectId) : noTopics, `topics-${subjectId}`)
+  const generate = useAction(generateQuestion)
+  const topic = topics.data?.items.find((t) => String(t.topic_id) === topicId)
+
+  const submit = async (e) => {
+    e.preventDefault()
+    setResult(null)
+    const generated = await generate.run({
+      subject_id: Number(subjectId),
+      topic_id: Number(topicId),
+      keyword: keyword.trim() || null,
+    })
+    if (generated) setResult(generated)
+  }
+
+  return (
+    <>
+      <h2>Generate a question</h2>
+      <form className="card" onSubmit={submit}>
+        <label className="field">
+          Subject
+          <select
+            value={subjectId}
+            onChange={(e) => {
+              setSubjectId(e.target.value)
+              setTopicId('')
+            }}
+            required
+          >
+            <option value="">Select a subject</option>
+            {subjects.data?.items.map((s) => (
+              <option key={s.subject_id} value={s.subject_id}>
+                {s.name} ({s.verified_count} verified)
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          Topic
+          <select
+            value={topicId}
+            onChange={(e) => setTopicId(e.target.value)}
+            disabled={!subjectId || topics.loading}
+            required
+          >
+            <option value="">Select a topic</option>
+            {topics.data?.items.map((t) => (
+              <option key={t.topic_id} value={t.topic_id}>
+                {t.name} ({t.verified_count} verified)
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          Keyword (optional)
+          <input value={keyword} onChange={(e) => setKeyword(e.target.value)} maxLength={200} />
+        </label>
+        {topic?.verified_count === 0 && (
+          <p className="notice notice-warning">
+            This topic has no human-verified questions yet, so there is nothing to generate from.{' '}
+            <Link to={`/questions?subject_id=${subjectId}`}>Review questions</Link>
+          </p>
+        )}
+        <ErrorMessage error={subjects.error ?? topics.error ?? generate.error} />
+        <button type="submit" disabled={!topic || topic.verified_count === 0 || generate.busy}>
+          {generate.busy ? 'Generating…' : 'Generate'}
+        </button>
+      </form>
+
+      {result && (
+        <section className="card">
+          <p className="notice notice-warning">
+            AI-generated and not verified. Do not use it until a human has reviewed it.
+          </p>
+          <h3>{result.question}</h3>
+          <OptionList
+            options={Object.entries(result.options).map(([label, text]) => ({ label, text }))}
+            marked={[result.correct_option]}
+          />
+          <h3>Explanation</h3>
+          <p className="prose">{result.detailed_explanation}</p>
+          <h3>Verified questions used</h3>
+          <ol>
+            {result.sources.map((s) => (
+              <li key={s.question_id}>
+                <Link to={`/questions/${s.question_id}`}>{s.question_text}</Link>
+              </li>
+            ))}
+          </ol>
+          <Link to={`/questions/${result.question_id}`}>Review this question</Link>
+        </section>
+      )}
+    </>
+  )
+}

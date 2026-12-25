@@ -1,0 +1,78 @@
+"""/api/v1 endpoints other than /questions."""
+
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Query
+
+from app.integrations.embeddings import Embedder, get_embedder
+from app.integrations.llm import LLMClient, get_llm
+from app.schemas.review import (
+    CorrectionApply,
+    CorrectionDecision,
+    GenerationRequest,
+    ValidationBatch,
+)
+from app.services import (
+    generation_service,
+    question_service,
+    review_service,
+    validation_service,
+)
+
+router = APIRouter()
+
+
+@router.get("/overview", tags=["Questions"])
+def overview_endpoint():
+    return question_service.get_overview()
+
+
+@router.get("/subjects", tags=["Subjects"])
+def list_subjects_endpoint():
+    return {"items": question_service.list_subjects()}
+
+
+@router.get("/subjects/{subject_id}/topics", tags=["Subjects"])
+def list_topics_endpoint(subject_id: int):
+    return {"items": question_service.list_topics(subject_id)}
+
+
+@router.get("/jobs/{job_id}", tags=["Jobs"])
+def get_job_endpoint(job_id: int):
+    return validation_service.get_job(job_id)
+
+
+@router.post("/validation", tags=["Validation"], status_code=202)
+def start_validation_endpoint(batch: ValidationBatch):
+    job_ids = validation_service.enqueue_validation_batch(batch.subject_id, batch.limit)
+    return {"status": "queued", "queued": len(job_ids), "job_ids": job_ids}
+
+
+@router.get("/corrections", tags=["Corrections"])
+def list_corrections_endpoint(
+    status: Literal["pending", "approved", "rejected", "applied", "superseded"] | None = None,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+):
+    return review_service.list_corrections(status=status, limit=limit, offset=offset)
+
+
+@router.post("/corrections/{correction_id}/decision", tags=["Corrections"])
+def decide_correction_endpoint(correction_id: int, decision: CorrectionDecision):
+    return review_service.decide_correction(correction_id, **decision.model_dump())
+
+
+@router.post("/corrections/{correction_id}/apply", tags=["Corrections"])
+def apply_correction_endpoint(correction_id: int, request: CorrectionApply):
+    return review_service.apply_correction(correction_id, reviewer=request.reviewer)
+
+
+@router.post("/generation", tags=["Generation"])
+def generate_question_endpoint(
+    request: GenerationRequest,
+    llm: Annotated[LLMClient | None, Depends(get_llm)],
+    embedder: Annotated[Embedder, Depends(get_embedder)],
+):
+    return generation_service.generate_question(
+        subject_id=request.subject_id, topic_id=request.topic_id,
+        keyword=request.keyword or None, llm=llm, embedder=embedder)

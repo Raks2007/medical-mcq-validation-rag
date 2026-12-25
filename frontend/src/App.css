@@ -1,0 +1,82 @@
+header {
+  background: #172554;
+  color: white;
+  padding: 20px 32px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 40px;
+  align-items: center;
+  justify-content: space-between;
+}
+header h1 { margin: 0; font-size: 24px; }
+header p { margin: 0; color: #cbd5e1; font-size: 14px; }
+nav { display: flex; flex-wrap: wrap; gap: 4px; }
+nav a { color: #dbe4ff; padding: 8px 12px; border-radius: 6px; text-decoration: none; }
+nav a:hover, nav a.active { background: #2c3e7d; color: white; }
+
+main { max-width: 960px; margin: 0 auto; padding: 24px 20px; }
+footer { max-width: 960px; margin: 0 auto; padding: 0 20px 32px; color: var(--muted); font-size: 14px; }
+h2 { font-size: 20px; line-height: 1.35; margin: 12px 0; }
+h3 { font-size: 16px; margin: 16px 0 8px; }
+a { color: var(--accent); overflow-wrap: anywhere; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 16px 20px;
+  margin-bottom: 16px;
+}
+.card > h3:first-child, .title-row h3 { margin-top: 0; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
+.stat { text-decoration: none; color: inherit; display: flex; flex-direction: column; }
+.stat strong { font-size: 28px; color: var(--accent); }
+
+.title-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; color: var(--muted); font-size: 14px; margin: 6px 0; }
+.muted { color: var(--muted); }
+.prose { white-space: pre-line; overflow-wrap: anywhere; }
+
+.badge { background: #e8edf5; color: #334155; border-radius: 4px; padding: 2px 8px; font-size: 13px; }
+.badge-validated, .badge-corrected, .badge-applied { background: #dcf5e6; color: #14532d; }
+.badge-flagged, .badge-pending, .badge-approved { background: #fdf0cd; color: #713f12; }
+.badge-rejected { background: #fde2e2; color: #7f1d1d; }
+
+.notice { background: #e6eefc; border-radius: 6px; padding: 10px 14px; margin: 12px 0; }
+.notice p { margin: 0 0 10px; }
+.notice ul { margin: 6px 0 0; padding-left: 20px; }
+.notice-warning { background: #fdf0cd; color: #5c3209; }
+.notice-error { background: #fde2e2; color: #7f1d1d; }
+
+.list { list-style: none; padding: 0; margin: 0; }
+.result { border-top: 1px solid var(--line); padding: 12px 0; }
+.result p { margin: 4px 0 0; }
+
+.options { list-style: none; padding: 0; }
+.option { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin-bottom: 6px; overflow-wrap: anywhere; }
+.option-marked { border-color: var(--accent); background: #eef3ff; }
+.option em { color: var(--accent); font-size: 13px; margin-left: 8px; }
+
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; margin-bottom: 12px; min-width: 0; }
+.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 8px; }
+.filters button { margin-bottom: 12px; }
+.grow { flex: 1 1 200px; }
+input, select, textarea { font: inherit; color: inherit; background: white; padding: 8px 10px; border: 1px solid #94a3b8; border-radius: 6px; max-width: 100%; }
+.option-edit { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+.option-edit > input { flex: 1; min-width: 0; }
+
+button { font: inherit; background: var(--accent); color: white; border: 1px solid var(--accent); border-radius: 6px; padding: 8px 14px; cursor: pointer; }
+button.secondary, .pager button { background: white; color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+:focus-visible { outline: 3px solid #93b4ff; outline-offset: 1px; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.pager { display: flex; gap: 16px; align-items: center; justify-content: center; }
+
+summary { cursor: pointer; font-weight: bold; }
+details form { margin-top: 12px; }
+.changes { margin: 12px 0; }
+.changes > div { margin-bottom: 10px; }
+.changes dt { font-size: 14px; color: var(--muted); }
+.changes dd { margin: 2px 0; padding: 6px 10px; border-radius: 4px; white-space: pre-line; overflow-wrap: anywhere; }
+.before { background: #fdecec; text-decoration: line-through; }
+.after { background: #e3f6ea; }

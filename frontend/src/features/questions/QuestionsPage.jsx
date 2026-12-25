@@ -1,0 +1,142 @@
+import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Pager } from '../../components/Pager.jsx'
+import { ErrorMessage, Loading, StatusBadge } from '../../components/Status.jsx'
+import { useAction, useApi } from '../../hooks/useApi.js'
+import { listQuestions, listSubjects, validateBatch } from '../../services/api.js'
+
+const LIMIT = 20
+
+export function QuestionsPage() {
+  const [params, setParams] = useSearchParams()
+  const [search, setSearch] = useState(params.get('search') ?? '')
+  const [queued, setQueued] = useState(null)
+  const offset = Number(params.get('offset')) || 0
+  const query = {
+    status: params.get('status'),
+    subject_id: params.get('subject_id'),
+    source_type: params.get('source_type'),
+    search: params.get('search'),
+    limit: LIMIT,
+    offset,
+  }
+  const subjects = useApi(listSubjects, 'subjects')
+  const questions = useApi(() => listQuestions(query), JSON.stringify(query))
+  const batch = useAction(validateBatch)
+
+  const setFilter = (changes) => {
+    const next = new URLSearchParams(params)
+    next.delete('offset')
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    setParams(next)
+  }
+
+  const startBatch = async () => {
+    setQueued(null)
+    const result = await batch.run({
+      limit: 10,
+      ...(query.subject_id ? { subject_id: Number(query.subject_id) } : {}),
+    })
+    if (result) setQueued(result.queued)
+  }
+
+  return (
+    <>
+      <div className="title-row">
+        <h2>Questions</h2>
+        <button type="button" onClick={startBatch} disabled={batch.busy}>
+          Validate next 10{query.subject_id ? ' in subject' : ''}
+        </button>
+      </div>
+      <ErrorMessage error={batch.error} />
+      {queued !== null && (
+        <div className="notice" role="status">
+          {queued} validation jobs queued. The background worker processes them.
+        </div>
+      )}
+      <form
+        className="filters"
+        onSubmit={(e) => {
+          e.preventDefault()
+          setFilter({ search: search.trim() })
+        }}
+      >
+        <label className="field">
+          Status
+          <select value={query.status ?? ''} onChange={(e) => setFilter({ status: e.target.value })}>
+            <option value="">All</option>
+            <option value="pending_validation">Not reviewed</option>
+            <option value="flagged">Flagged</option>
+            <option value="validated">Human verified</option>
+            <option value="corrected">Corrected by human</option>
+            <option value="rejected">Rejected</option>
+          </select>
+        </label>
+        <label className="field">
+          Subject
+          <select
+            value={query.subject_id ?? ''}
+            onChange={(e) => setFilter({ subject_id: e.target.value })}
+          >
+            <option value="">All</option>
+            {subjects.data?.items.map((s) => (
+              <option key={s.subject_id} value={s.subject_id}>
+                {s.name} ({s.question_count})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          Source
+          <select
+            value={query.source_type ?? ''}
+            onChange={(e) => setFilter({ source_type: e.target.value })}
+          >
+            <option value="">All</option>
+            <option value="medmcqa">MedMCQA</option>
+            <option value="generated">AI-generated</option>
+          </select>
+        </label>
+        <label className="field grow">
+          Search question text
+          <input value={search} onChange={(e) => setSearch(e.target.value)} maxLength={200} />
+        </label>
+        <button type="submit">Search</button>
+      </form>
+
+      <ErrorMessage error={subjects.error ?? questions.error} />
+      {questions.loading && <Loading />}
+      {questions.data?.total === 0 && <p className="muted">No questions match.</p>}
+      {questions.data?.items.length > 0 && (
+        <ul className="list">
+          {questions.data.items.map((q) => (
+            <li key={q.question_id} className="card">
+              <Link to={`/questions/${q.question_id}`}>{q.question_text}</Link>
+              <div className="meta">
+                <StatusBadge status={q.status} />
+                {q.source_type === 'generated' && <span className="badge">AI-generated</span>}
+                <span>{q.subject_name}{q.topic_name && ` · ${q.topic_name}`}</span>
+                <span>#{q.question_id}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {questions.data && (
+        <Pager
+          offset={offset}
+          limit={LIMIT}
+          total={questions.data.total}
+          onChange={(value) => {
+            const next = new URLSearchParams(params)
+            next.set('offset', value)
+            setParams(next)
+          }}
+        />
+      )}
+    </>
+  )
+}

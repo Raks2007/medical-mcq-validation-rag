@@ -1,0 +1,12 @@
+fastapi>=0.168,<1
+uvicorn[standard]>=0.58,<1
+psycopg[binary]>=3.3,<4
+pydantic>=2.14,<3
+python-dotenv>=1.2,<2
+anthropic>=2.25,<3
+httpx>=0.29,<1
+# scripts/import_medmcqa.py
+pandas>=3.1,<4
+pyarrow>=27
+# tests
+pytest>=9.2,<10

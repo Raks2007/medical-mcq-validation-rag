@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { OptionList } from '../../components/OptionList.jsx'
 import { ErrorMessage, Loading, SourceLabel, StatusBadge } from '../../components/Status.jsx'
 import { useApi } from '../../hooks/useApi.js'
@@ -20,6 +20,8 @@ const load = (id) => async () => {
 
 export function QuestionPage() {
   const { questionId } = useParams()
+  // The list the person came from, with its filters.
+  const back = useLocation().state?.back ?? { to: '/questions', label: 'Question bank' }
   const canReview = useCan('review')
   const { data, error, loading, reload } = useApi(load(questionId), questionId)
   if (loading) return <Loading />
@@ -33,7 +35,7 @@ export function QuestionPage() {
   return (
     <>
       <p className="muted">
-        <Link to="/questions">Questions</Link> / #{question.question_id}
+        <Link to={back.to}>← Back to {back.label}</Link> · Question #{question.question_id}
       </p>
       <section className="card">
         <div className="meta">
@@ -75,8 +77,6 @@ export function QuestionPage() {
         </section>
       )}
 
-      <ValidationPanel questionId={question.question_id} validation={validation} onDone={reload} />
-
       {corrections.length > 0 && (
         <section>
           <h3>Correction suggestions</h3>
@@ -97,6 +97,8 @@ export function QuestionPage() {
           <ProposeCorrection key={`p${formKey}`} question={question} onDone={reload} />
         </>
       )}
+
+      <ValidationPanel questionId={question.question_id} validation={validation} onDone={reload} />
 
       {question.revisions.length > 0 && (
         <section className="card">

@@ -1,9 +1,10 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.auth import User, current_user, sign_in
+from app.core.security import client_address
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -16,8 +17,8 @@ class SignIn(BaseModel):
 
 
 @router.post("/sign-in")
-def sign_in_endpoint(request: SignIn):
-    return sign_in(request.name, request.password)
+def sign_in_endpoint(body: SignIn, request: Request):
+    return sign_in(body.name, body.password, client_address(request))
 
 
 @router.get("/me")

@@ -3,16 +3,33 @@ from psycopg.types.json import Jsonb
 
 
 def create_request(conn, *, subject_id: int, topic_id: int | None, keyword: str | None,
-                   model_name: str, embedding_model_name: str, retrieval_params: dict) -> int:
+                   model_name: str, embedding_model_name: str, requested_by: str) -> int:
     return conn.execute(
         """
         INSERT INTO generation_requests (subject_id, topic_id, query_text, model_name,
-                                         embedding_model_name, retrieval_params, status)
-        VALUES (%s, %s, %s, %s, %s, %s, 'running') RETURNING generation_request_id
+                                         embedding_model_name, requested_by)
+        VALUES (%s, %s, %s, %s, %s, %s) RETURNING generation_request_id
         """,
-        (subject_id, topic_id, keyword, model_name, embedding_model_name,
-         Jsonb(retrieval_params)),
+        (subject_id, topic_id, keyword, model_name, embedding_model_name, requested_by),
     ).fetchone()[0]
+
+
+def start_request(conn, request_id: int, retrieval_params: dict) -> None:
+    conn.execute(
+        "UPDATE generation_requests SET status = 'running', retrieval_params = %s "
+        "WHERE generation_request_id = %s", (Jsonb(retrieval_params), request_id))
+
+
+def get_request(conn, request_id: int) -> dict | None:
+    with conn.cursor(row_factory=dict_row) as cursor:
+        return cursor.execute(
+            """
+            SELECT g.generation_request_id, g.subject_id, g.topic_id, g.query_text AS keyword,
+                   g.error_message, j.status, j.result
+            FROM generation_requests g
+            JOIN background_jobs j USING (generation_request_id)
+            WHERE g.generation_request_id = %s
+            """, (request_id,)).fetchone()
 
 
 def finish_request(conn, request_id: int, error: str | None = None) -> None:

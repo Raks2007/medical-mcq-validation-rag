@@ -87,12 +87,22 @@ def apply_correction_endpoint(correction_id: int, user: Reviewer):
     return review_service.apply_correction(correction_id, reviewer=user.name)
 
 
-@router.post("/generation", tags=["Generation"], dependencies=[Depends(require("generate"))])
-def generate_question_endpoint(
+@router.post("/generation", tags=["Generation"], status_code=202)
+def request_generation_endpoint(
     request: GenerationRequest,
+    user: Annotated[User, Depends(require("generate"))],
     llm: Annotated[LLMClient | None, Depends(get_llm)],
     embedder: Annotated[Embedder, Depends(get_embedder)],
 ):
-    return generation_service.generate_question(
+    """Queue one question. The background worker writes it; ask for it below."""
+    request_id = generation_service.request_generation(
         subject_id=request.subject_id, topic_id=request.topic_id,
-        keyword=request.keyword or None, llm=llm, embedder=embedder)
+        keyword=request.keyword or None, requested_by=user.name, llm=llm, embedder=embedder)
+    return {"status": "queued", "generation_request_id": request_id}
+
+
+@router.get("/generation/{generation_request_id}", tags=["Generation"],
+            dependencies=[Depends(require("generate"))])
+def get_generation_endpoint(generation_request_id: int):
+    """queued, running, succeeded (with the question) or failed (with the reason)."""
+    return generation_service.get_generation(generation_request_id)

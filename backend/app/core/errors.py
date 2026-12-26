@@ -109,6 +109,8 @@ def register_error_handlers(app: FastAPI) -> None:
         logger.error("database error %s: %s", exc.sqlstate, exc)
         if exc.sqlstate in _DB_ERRORS:
             return _envelope(*_DB_ERRORS[exc.sqlstate])
+        if isinstance(exc, psycopg.DataError):  # e.g. a number that is too large
+            return _envelope(422, "INVALID_REQUEST", "The request contains an invalid value.")
         if isinstance(exc, psycopg.OperationalError):
             return _envelope(503, "DATABASE_UNAVAILABLE", "The database is unavailable.")
         return _envelope(500, "INTERNAL_ERROR", "An unexpected error occurred.")

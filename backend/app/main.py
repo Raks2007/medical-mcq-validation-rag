@@ -14,6 +14,7 @@ from app.core import config
 from app.core.auth import require
 from app.core.database import get_db_connection
 from app.core.errors import register_error_handlers
+from app.core.security import SecurityMiddleware
 
 logger = logging.getLogger(__name__)
 
@@ -44,19 +45,29 @@ app.add_middleware(
 )
 
 
+def _website_file(path: str) -> Path | None:
+    """Looked up in the list of built files, never opened by the requested name:
+    on Windows a name such as \\\\host\\share would connect to that computer."""
+    files = {f"/{file.relative_to(FRONTEND_DIR).as_posix()}": file
+             for file in FRONTEND_DIR.rglob("*") if file.is_file()}
+    return files.get(path)
+
+
 @app.middleware("http")
 async def serve_frontend(request: Request, call_next):
     """A browser opening a page gets the website; every other request is an API
     call. The two share paths such as /questions/5."""
     path = request.url.path
     if request.method == "GET" and (FRONTEND_DIR / "index.html").is_file():
-        file = (FRONTEND_DIR / path.lstrip("/")).resolve()
-        if file.is_file() and file.is_relative_to(FRONTEND_DIR.resolve()):
+        if file := _website_file(path):
             return FileResponse(file)
         if "text/html" in request.headers.get("accept", "") and not path.startswith(_NOT_PAGES):
             return FileResponse(FRONTEND_DIR / "index.html",
                                 headers={"Cache-Control": "no-cache"})
     return await call_next(request)
+
+
+app.add_middleware(SecurityMiddleware)  # added last, so it runs first
 
 
 @app.get("/")

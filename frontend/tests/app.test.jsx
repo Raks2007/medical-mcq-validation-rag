@@ -75,6 +75,8 @@ function openAs(role, path = '/') {
 }
 
 beforeEach(() => {
+  // Missing in the simulated browser. New browsers return a promise.
+  window.scrollTo = vi.fn(() => Promise.resolve())
   calls = []
   routes = {
     'GET /overview': OVERVIEW,
@@ -137,7 +139,7 @@ test('signing in opens the app and sends the token with every request', async ()
   await user.click(screen.getByRole('button', { name: 'Sign in' }))
   answer('GET /quiz', { questions: QUIZ })
   await user.click(await screen.findByRole('button', { name: 'Start test' }))
-  await screen.findByText('Question 1 of 2')
+  await screen.findByText(/Question 1 of 2/)
   expect(called('GET /quiz')[0].headers.Authorization).toBe('Bearer t1')
 })
 
@@ -158,7 +160,7 @@ test('the home page leads with ready questions and still shows the unreviewed on
   const card = async (label) => (await screen.findByText(label)).closest('a')
   expect((await card('Ready for tests')).textContent).toBe('8Ready for tests') // 4 + 3 + 1
   expect(screen.getByText(/holds 16 questions/)).toBeTruthy()
-  expect(screen.getByRole('link', { name: '6 not reviewed yet' })).toBeTruthy() // 10 less 4
+  expect(screen.getByRole('link', { name: /Check questions.*6 not reviewed yet/ })).toBeTruthy() // 10 less 4
   expect((await card('AI-checked')).textContent).toBe('4AI-checked')
   expect((await card('Human verified')).textContent).toBe('3Human verified')
 })
@@ -174,7 +176,7 @@ test('an AI-checked question is labelled, and never as verified', async () => {
 test('a reviewer sees the review controls and can also take a test', async () => {
   openAs('reviewer', '/questions/7')
   expect(await screen.findByRole('button', { name: 'Verify question' })).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Run validation' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Run AI check' })).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Test' })).toBeTruthy()
 })
 
@@ -329,20 +331,25 @@ test('a subject without sources cannot be used to generate', async () => {
 })
 
 test('a generated question shows its warning and labels each source', async () => {
-  answer('POST /generation', {
+  answer('POST /generation', { generation_request_id: 5 })
+  answer('GET /generation/5', () => ({
+    status: called('GET /generation/5').length === 1 ? 'running' : 'succeeded', error: null, result: {
     keyword_covered: false, keyword_used: false, question_id: 9, question: 'New question?', options: { A: 'a', B: 'b', C: 'c', D: 'd' },
     correct_option: 'B', detailed_explanation: 'Because.',
     sources: [
       { question_id: 1, question_text: 'First source', is_human_verified: true },
       { question_id: 2, question_text: 'Second source', is_human_verified: false },
     ],
-  })
+  } }))
   const user = openAs('reviewer', '/generate')
   await screen.findByRole('option', { name: 'Skin (9 sources)' })
   await user.selectOptions(screen.getByLabelText('Subject'), '1')
-  await user.type(screen.getByLabelText('Keyword (optional)'), ' scabies ')
+  await user.type(screen.getByLabelText(/^Keyword/), ' scabies ')
   await user.click(screen.getByRole('button', { name: 'Generate' }))
-  expect(await screen.findByText(/AI-generated and not verified/)).toBeTruthy()
+  expect(await screen.findByText(/The AI is writing your question/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Generating…' }).disabled).toBe(true)
+  expect(await screen.findByText(/AI-generated and not verified/, {}, { timeout: 4000 })).toBeTruthy()
+  expect(window.location.search).toBe('?request=5')
   expect(screen.getByText(/does not name your keyword/)).toBeTruthy()
   expect(screen.getByText(/None of the sources is closely about your keyword/)).toBeTruthy()
   expect(called('POST /generation')[0].body).toEqual({
@@ -353,7 +360,8 @@ test('a generated question shows its warning and labels each source', async () =
 })
 
 test('a failed generation shows why and lets the person try again', async () => {
-  answer('POST /generation', [502, { error: { code: 'X', message: 'Too close to another.' } }])
+  answer('POST /generation', { generation_request_id: 5 })
+  answer('GET /generation/5', { status: 'failed', error: 'Too close to another.', result: null })
   const user = openAs('reviewer', '/generate')
   await screen.findByRole('option', { name: 'Skin (9 sources)' })
   await user.selectOptions(screen.getByLabelText('Subject'), '1')
@@ -365,4 +373,157 @@ test('a failed generation shows why and lets the person try again', async () => 
 test('an unknown address shows a message', async () => {
   openAs('user', '/nowhere')
   expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeTruthy()
+})
+
+test('the menu shows how many suggestions wait, and follows the work', async () => {
+  let open = 6
+  answer('GET /overview', () => ({ ...OVERVIEW, open_corrections: open }))
+  const user = openAs('reviewer')
+  await user.click(await screen.findByRole('link', { name: 'Review, 6 waiting' }))
+  await screen.findByRole('heading', { name: 'Review suggestions' })
+  open = 0
+  await user.click(screen.getByRole('link', { name: 'Question bank' }))
+  expect(await screen.findByRole('link', { name: 'Review' })).toBeTruthy()
+})
+
+test('every menu entry and every step on the home page opens its page', async () => {
+  const user = openAs('reviewer')
+  const visit = async (link, heading) => {
+    await user.click(await screen.findByRole('link', { name: link }))
+    expect(await screen.findByRole('heading', { name: heading })).toBeTruthy()
+  }
+  const pages = ['Question bank', 'Review suggestions', 'Generate a question', 'Take a test']
+  const menu = ['Question bank', /^Review, /, 'Generate', 'Test']
+  const steps = [/^Check questions/, /^Review suggestions/, /^Generate a question/, /^Take a test/]
+  for (const links of [menu, steps]) {
+    for (const [i, page] of pages.entries()) {
+      await visit(links[i], page)
+      await visit('Home', /ready for tests/)
+    }
+  }
+})
+
+test('going back from a question keeps the filters and starts at the top', async () => {
+  const user = openAs('reviewer', '/questions?status=flagged&subject_id=1')
+  await user.click(await screen.findByRole('link', { name: QUESTION.question_text }))
+  await user.click(await screen.findByRole('link', { name: '← Back to Question bank' }))
+  await screen.findByRole('heading', { name: 'Question bank' })
+  expect(window.location.search).toBe('?status=flagged&subject_id=1')
+  expect(called('GET /questions/').at(-1).params).toMatchObject({ status: 'flagged', subject_id: '1' })
+  expect(window.scrollTo).toHaveBeenLastCalledWith(0, 0)
+})
+
+test('going back from a suggestion returns to the same review list', async () => {
+  answer('GET /corrections', {
+    total: 1,
+    items: [{
+      correction_id: 3, question_id: 7, status: 'pending', model_name: 'm',
+      question_text: QUESTION.question_text, proposed_changes: { correct_option: 'B' },
+      validation_details: { validator_type: 'llm' },
+    }],
+  })
+  const user = openAs('reviewer', '/review?status=pending&proposed_by=ai')
+  await user.click(await screen.findByRole('link', { name: QUESTION.question_text }))
+  await user.click(await screen.findByRole('link', { name: '← Back to Review' }))
+  await screen.findByRole('heading', { name: 'Review suggestions' })
+  expect(called('GET /corrections').at(-1).params).toMatchObject({ status: 'pending', proposed_by: 'ai' })
+})
+
+test('filters can be cleared at once', async () => {
+  const user = openAs('reviewer', '/questions?status=flagged&search=drug')
+  await user.click(await screen.findByRole('button', { name: 'Clear filters' }))
+  await waitFor(() => expect(window.location.search).toBe(''))
+  expect(screen.getByLabelText('Search question text').value).toBe('')
+  expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull()
+})
+
+test('subjects that can be used are listed first', async () => {
+  openAs('reviewer', '/generate')
+  await screen.findByRole('option', { name: 'Skin (9 sources)' })
+  const groups = [...screen.getByLabelText('Subject').querySelectorAll('optgroup')]
+  expect(groups.map((g) => [g.label, g.textContent])).toEqual([
+    ['Ready', 'Skin (9 sources)'],
+    ['No checked questions yet', 'Surgery (0 sources)'],
+  ])
+})
+
+test('the numbers in a test jump to a question and show what is answered', async () => {
+  answer('GET /quiz', { questions: QUIZ })
+  const user = openAs('user')
+  await user.click(await screen.findByRole('button', { name: 'Start test' }))
+  await user.click(await screen.findByRole('button', { name: 'Question 2, not answered' }))
+  await user.click(screen.getByRole('radio', { name: /C c2/ }))
+  expect(screen.getByText(/Question 2 of 2 · 1 answered/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Question 2, answered' })).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Question 1, not answered' }))
+  expect(screen.getByText('Quiz question 1?')).toBeTruthy()
+})
+
+test('a longer list can be paged', async () => {
+  answer('GET /questions/', { total: 45, items: [{ ...QUESTION }] })
+  const user = openAs('reviewer', '/questions')
+  await user.click(await screen.findByRole('button', { name: 'Next' }))
+  await waitFor(() => expect(called('GET /questions/').at(-1).params.offset).toBe('20'))
+  expect(await screen.findByText('21–40 of 45')).toBeTruthy()
+})
+
+test('a single AI check runs and reloads the question', async () => {
+  answer('POST /questions/7/validate', { job_id: 5 })
+  answer('GET /jobs/5', { job_id: 5, status: 'succeeded', attempts: 1 })
+  const user = openAs('reviewer', '/questions/7')
+  await user.click(await screen.findByRole('button', { name: 'Run AI check' }))
+  expect(await screen.findByText('Waiting for the background worker.')).toBeTruthy()
+  await waitFor(() => expect(called('GET /questions/7').length).toBe(2), { timeout: 4000 })
+})
+
+test('flagging, rejecting and deciding a suggestion send the choice', async () => {
+  const correction = {
+    correction_id: 3, question_id: 7, status: 'pending', model_name: 'm', base_content_version: 1,
+    proposed_changes: { correct_option: 'B' }, validation_details: { validator_type: 'llm' },
+  }
+  answer('GET /questions/7/corrections', { items: [correction] })
+  answer('POST /questions/7/review', { status: 'flagged' })
+  answer('POST /corrections/3/decision', { status: 'rejected' })
+  const user = openAs('reviewer', '/questions/7')
+  expect((await screen.findByRole('button', { name: 'Verify question' })).disabled).toBe(true)
+  await user.click(screen.getByRole('button', { name: 'Flag' }))
+  await waitFor(() => expect(called('GET /questions/7').length).toBe(2))
+  await user.click(await screen.findByRole('button', { name: 'Reject question' }))
+  await waitFor(() => expect(called('GET /questions/7').length).toBe(3))
+  expect(called('POST /questions/7/review').map((c) => c.body.decision)).toEqual(['flag', 'reject'])
+  await user.click(await screen.findByRole('button', { name: 'Reject suggestion' }))
+  await waitFor(() => expect(called('POST /corrections/3/decision')[0].body.decision).toBe('rejected'))
+})
+
+test('signing out returns to the sign-in page', async () => {
+  const user = openAs('user')
+  await user.click(await screen.findByRole('button', { name: 'Sign out' }))
+  expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy()
+  expect(sessionStorage.length).toBe(0)
+})
+
+test('the review page leads to generated questions that wait for a person', async () => {
+  const user = openAs('reviewer', '/review')
+  await user.click(await screen.findByRole('link', { name: /^AI-generated questions waiting/ }))
+  await screen.findByRole('heading', { name: 'Question bank' })
+  expect(called('GET /questions/').at(-1).params)
+    .toMatchObject({ source_type: 'generated', status: 'pending_validation' })
+})
+
+test('a generation request that is refused at once shows why', async () => {
+  answer('POST /generation', [429, { error: { code: 'X', message: 'Wait for one to finish.' } }])
+  const user = openAs('reviewer', '/generate')
+  await screen.findByRole('option', { name: 'Skin (9 sources)' })
+  await user.selectOptions(screen.getByLabelText('Subject'), '1')
+  await user.click(screen.getByRole('button', { name: 'Generate' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('Wait for one to finish.')
+})
+
+test('a broken connection does not end the wait for a generated question', async () => {
+  answer('GET /generation/5', () => (called('GET /generation/5').length === 1
+    ? [502, null]
+    : { status: 'failed', error: 'Reason.', result: null }))
+  openAs('reviewer', '/generate?request=5') // as after a reload
+  expect(await screen.findByText(/Waiting for the background worker/)).toBeTruthy()
+  expect((await screen.findByRole('alert', {}, { timeout: 4000 })).textContent).toBe('Reason.')
 })

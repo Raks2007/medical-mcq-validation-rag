@@ -16,6 +16,7 @@ from app.core.errors import (
     DependencyUnavailableError,
     InvalidRequestError,
     NotFoundError,
+    TooManyRequestsError,
     UpstreamResponseError,
 )
 from app.integrations.embeddings import Embedder
@@ -30,6 +31,10 @@ from app.repositories import (
 from app.services.validation_service import VALIDATE_JOB
 
 logger = logging.getLogger(__name__)
+
+GENERATE_JOB = "generate_questions"
+MAX_OPEN_REQUESTS = 5
+_NO_PROVIDER = "Question generation needs an AI provider, and none is configured."
 
 MAX_SOURCES = 5
 # Small models sometimes return an unusable question; one more try often works.
@@ -121,7 +126,13 @@ def _write_question(llm: LLMClient, prompt: str, known_texts: list[str],
     raise AssertionError("unreachable")
 
 
-def _prompt(subject: str, topic: str | None, keyword: str | None, sources: list[dict]) -> str:
+def _no_sources(topic_id: int | None) -> ConflictError:
+    return ConflictError(
+        f"This {'topic' if topic_id else 'subject'} has no checked questions to "
+        "build on. Run the AI check on some, or verify some, first.", "NO_VERIFIED_SOURCES")
+
+
+def _prompt(keyword: str | None, sources: list[dict]) -> str:
     task = ("Write one new question about the same condition, drug or structure as the first "
             "example, but test a different fact about it. The other examples are background.")
     if keyword:
@@ -144,20 +155,66 @@ def _prompt(subject: str, topic: str | None, keyword: str | None, sources: list[
     return f"{examples}\n\n{task}"
 
 
-def generate_question(*, subject_id: int, topic_id: int | None, keyword: str | None,
-                      llm: LLMClient | None, embedder: Embedder) -> dict:
+def request_generation(*, subject_id: int, topic_id: int | None, keyword: str | None,
+                       requested_by: str, llm: LLMClient | None, embedder: Embedder) -> int:
+    """Queue a question for the worker. Writing one can take minutes, longer
+    than a tunnel or proxy keeps a request open."""
     if llm is None:
-        raise DependencyUnavailableError(
-            "Question generation needs an AI provider, and none is configured.",
-            "AI_PROVIDER_NOT_CONFIGURED")
-
+        raise DependencyUnavailableError(_NO_PROVIDER, "AI_PROVIDER_NOT_CONFIGURED")
     with get_db_connection() as conn:
-        subject = catalog_repository.get_subject_name(conn, subject_id)
-        if subject is None:
+        if catalog_repository.get_subject_name(conn, subject_id) is None:
             raise NotFoundError("Subject not found.")
-        topic = topic_id and catalog_repository.get_topic_name(conn, subject_id, topic_id)
-        if topic_id and topic is None:
+        if topic_id and catalog_repository.get_topic_name(conn, subject_id, topic_id) is None:
             raise InvalidRequestError("The topic does not belong to the subject.")
+        if embedding_repository.random_source_vector(
+                conn, model_name=embedder.model_name, subject_id=subject_id,
+                topic_id=topic_id) is None:
+            raise _no_sources(topic_id)
+        if job_repository.count_open(conn, GENERATE_JOB) >= MAX_OPEN_REQUESTS:
+            raise TooManyRequestsError(
+                "Several questions are being written already. Wait for one to finish.")
+        request_id = generation_repository.create_request(
+            conn, subject_id=subject_id, topic_id=topic_id, keyword=keyword,
+            model_name=llm.model_name, embedding_model_name=embedder.model_name,
+            requested_by=requested_by)
+        job_repository.enqueue_generation(conn, GENERATE_JOB, request_id)
+    return request_id
+
+
+def get_generation(request_id: int) -> dict:
+    with get_db_connection() as conn:
+        request = generation_repository.get_request(conn, request_id)
+    if request is None:
+        raise NotFoundError("Generation request not found.")
+    error = None
+    if request["status"] in ("failed", "cancelled"):
+        error = request["error_message"] or "The question could not be written. Try again."
+    return {"generation_request_id": request_id, "status": request["status"], "error": error,
+            "result": request["result"]}
+
+
+def process_generation_job(job: dict, llm: LLMClient | None, embedder: Embedder) -> dict:
+    """Write one question and complete its job. The model call happens between
+    short transactions; the question and the job completion commit together."""
+    with get_db_connection() as conn:
+        request = generation_repository.get_request(conn, job["generation_request_id"])
+    if request is None:
+        raise NotFoundError("Generation request not found.")
+    try:
+        return _generate(job, request, llm, embedder)
+    except Exception as exc:
+        reason = exc.message if isinstance(exc, AppError) else None
+        with get_db_connection() as conn:
+            generation_repository.finish_request(
+                conn, request["generation_request_id"], reason or "Unexpected error. Try again.")
+        raise
+
+
+def _generate(job: dict, request: dict, llm: LLMClient | None, embedder: Embedder) -> dict:
+    if llm is None:
+        raise DependencyUnavailableError(_NO_PROVIDER, "AI_PROVIDER_NOT_CONFIGURED")
+    request_id, keyword = request["generation_request_id"], request["keyword"]
+    subject_id, topic_id = request["subject_id"], request["topic_id"]
 
     # The keyword alone: adding the subject makes every question look related.
     try:
@@ -173,43 +230,21 @@ def generate_question(*, subject_id: int, topic_id: int | None, keyword: str | N
         sources = vector and embedding_repository.search_sources(
             conn, vector=vector, limit=MAX_SOURCES, **scope)
         if not sources:
-            raise ConflictError(
-                f"This {'topic' if topic_id else 'subject'} has no checked questions to "
-                "build on. Run the AI check on some, or verify some, first.", "NO_VERIFIED_SOURCES")
+            raise _no_sources(topic_id)
         # Small models like to repeat themselves, so earlier results count as known too.
         known_texts = [s["question_text"] for s in sources]
         known_texts += question_repository.generated_texts(conn, subject_id)
         keyword_covered = (sources[0]["similarity"] >= embedder.min_related
                            if keyword and embedder.min_related is not None else None)
-        request_id = generation_repository.create_request(
-            conn, subject_id=subject_id, topic_id=topic_id, keyword=keyword,
-            model_name=llm.model_name, embedding_model_name=embedder.model_name,
-            retrieval_params={"max_sources": MAX_SOURCES, "retrieved": len(sources),
-                              "human_verified": sum(s["is_human_verified"] for s in sources),
-                              "keyword_covered": keyword_covered})
+        generation_repository.start_request(conn, request_id, {
+            "max_sources": MAX_SOURCES, "retrieved": len(sources),
+            "human_verified": sum(s["is_human_verified"] for s in sources),
+            "keyword_covered": keyword_covered})
 
-    try:
-        mcq, options = _write_question(
-            llm, _prompt(subject, topic, keyword, sources), known_texts, keyword)
-        explanation = _explanation(mcq)
-        with get_db_connection() as conn:
-            question_id = question_repository.create_generated_question(
-                conn, request_id=request_id, subject_id=subject_id, topic_id=topic_id,
-                question_text=mcq.question.strip(),
-                explanation=explanation,
-                options=options, correct_option=mcq.correct_option)
-            generation_repository.add_references(conn, question_id, sources)
-            job_repository.enqueue(conn, VALIDATE_JOB, question_id)
-            generation_repository.finish_request(conn, request_id)
-    except Exception as exc:
-        reason = exc.message if isinstance(exc, AppError) else "unexpected error"
-        with get_db_connection() as conn:
-            generation_repository.finish_request(conn, request_id, reason)
-        raise
-
-    return {
+    mcq, options = _write_question(llm, _prompt(keyword, sources), known_texts, keyword)
+    explanation = _explanation(mcq)
+    result = {
         "generation_request_id": request_id,
-        "question_id": question_id,
         "question": mcq.question.strip(),
         "options": options,
         "correct_option": mcq.correct_option,
@@ -225,3 +260,13 @@ def generate_question(*, subject_id: int, topic_id: int | None, keyword: str | N
             for s in sources
         ],
     }
+    with get_db_connection() as conn:
+        result["question_id"] = question_repository.create_generated_question(
+            conn, request_id=request_id, subject_id=subject_id, topic_id=topic_id,
+            question_text=result["question"], explanation=explanation,
+            options=options, correct_option=mcq.correct_option)
+        generation_repository.add_references(conn, result["question_id"], sources)
+        job_repository.enqueue(conn, VALIDATE_JOB, result["question_id"])
+        generation_repository.finish_request(conn, request_id)
+        job_repository.complete(conn, job, result)
+    return {"question_id": result["question_id"], "generation_request_id": request_id}

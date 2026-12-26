@@ -38,6 +38,22 @@ def enqueue(conn, job_type: str, question_id: int, priority: int = 0) -> tuple[i
     return row[0], True
 
 
+def enqueue_generation(conn, job_type: str, request_id: int) -> int:
+    """Ahead of all other jobs, because a person is waiting. Tried once: after
+    a failure that person decides."""
+    return conn.execute(
+        """
+        INSERT INTO background_jobs (job_type, generation_request_id, priority, max_attempts)
+        VALUES (%s, %s, 10, 1) RETURNING job_id
+        """, (job_type, request_id)).fetchone()[0]
+
+
+def count_open(conn, job_type: str) -> int:
+    return conn.execute(
+        "SELECT count(*) FROM background_jobs WHERE job_type = %s "
+        "AND status IN ('queued', 'running')", (job_type,)).fetchone()[0]
+
+
 def get(conn, job_id: int) -> dict | None:
     """Public view of a job: no lease token, worker or raw error text."""
     with conn.cursor(row_factory=dict_row) as cursor:

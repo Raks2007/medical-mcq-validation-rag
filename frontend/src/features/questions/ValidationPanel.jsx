@@ -43,10 +43,10 @@ export function ValidationPanel({ questionId, validation, onDone }) {
   return (
     <section className="card">
       <div className="title-row">
-        <h3>Validation history</h3>
+        <h3>Check history</h3>
         {canValidate && (
           <button type="button" onClick={run} disabled={start.busy || (active && !pollError)}>
-            {active && !pollError ? 'Validating…' : 'Run validation'}
+            {active && !pollError ? 'Checking…' : 'Run AI check'}
           </button>
         )}
       </div>
@@ -60,10 +60,10 @@ export function ValidationPanel({ questionId, validation, onDone }) {
       )}
       {job?.status === 'failed' && (
         <p className="notice notice-error" role="alert">
-          Validation failed. No result was stored.
+          The check failed. No result was stored.
         </p>
       )}
-      {validation.results.length === 0 && <p className="muted">Not validated yet.</p>}
+      {validation.results.length === 0 && <p className="muted">Not checked yet.</p>}
       <ul className="list">
         {validation.results.map((r) => (
           <li key={r.validation_id} className="result">

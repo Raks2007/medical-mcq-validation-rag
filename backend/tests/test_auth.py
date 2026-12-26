@@ -29,7 +29,7 @@ def test_every_data_route_needs_sign_in(anonymous):
         for method in methods:
             for prefix in ("", "/api/v1") if path.startswith("/api/v1/questions") else ("/api/v1",):
                 url = path if prefix else path.removeprefix("/api/v1")
-                for name in ("question_id", "subject_id", "correction_id", "job_id"):
+                for name in ("generation_request_id", "question_id", "subject_id", "correction_id", "job_id"):
                     url = url.replace(f"{{{name}}}", "1")
                 if path not in open_paths:
                     response = anonymous.request(method, url, json={})

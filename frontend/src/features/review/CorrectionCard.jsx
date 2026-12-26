@@ -14,8 +14,9 @@ const STATUS = {
   superseded: 'Outdated',
 }
 
-/** `question` is the current content, to compare with; null when unknown. */
-export function CorrectionCard({ correction: c, question, showQuestion, onChange }) {
+/** `question` is the current content, to compare with; null when unknown.
+    With `back`, the card links to its question, which links back. */
+export function CorrectionCard({ correction: c, question, back, onChange }) {
   const canReview = useCan('review')
   const [note, setNote] = useState('')
   const [confirming, setConfirming] = useState(false)
@@ -41,7 +42,7 @@ export function CorrectionCard({ correction: c, question, showQuestion, onChange
           {human ? `Proposed by ${c.validation_details.reviewer}` : `AI suggestion (${c.model_name})`}
         </span>
       </div>
-      {showQuestion && <Link to={`/questions/${c.question_id}`}>{c.question_text}</Link>}
+      {back && <Link to={`/questions/${c.question_id}`} state={{ back }}>{c.question_text}</Link>}
       <ProposedChanges changes={c.proposed_changes} question={question} />
       {c.validation_details.message && (
         <p className="prose"><strong>Reason:</strong> {c.validation_details.message}</p>

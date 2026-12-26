@@ -106,36 +106,65 @@ def _write(data: dict) -> None:
         raise
 
 
-_failures: dict[str, tuple[int, float]] = {}  # name -> (count, time of the last one)
+# Counted per minute. An account is locked per address, so a stranger who guesses
+# cannot lock its owner out; guesses from many addresses still reach a limit.
+_LIMITS = {"account and address": MAX_FAILURES, "address": 20, "account": 50}
+_failures: dict[tuple, tuple[int, float]] = {}  # key -> (count, time of the last one)
 _failures_lock = threading.Lock()
+# One password check needs 32 MB of memory.
+_password_checks = threading.BoundedSemaphore(2)
 
 
-def _check_not_locked(key: str) -> None:
+def _keys(name: str, address: str) -> dict[tuple, int]:
+    parts = {"account and address": (name, address), "address": (address,), "account": (name,)}
+    return {(kind, *part): _LIMITS[kind] for kind, part in parts.items()}
+
+
+def _count_attempt(keys: dict[tuple, int]) -> None:
+    """Count the attempt as failed before the check, so that parallel guesses
+    cannot slip past. Raises when a limit is reached."""
     now = time.monotonic()
     with _failures_lock:
-        for name in [n for n, (_, at) in _failures.items() if now - at > LOCK_SECONDS]:
-            del _failures[name]
-        if _failures.get(key, (0, 0))[0] >= MAX_FAILURES:
+        for key in [k for k, (_, at) in _failures.items() if now - at > LOCK_SECONDS]:
+            del _failures[key]
+        if any(_failures.get(key, (0, 0))[0] >= limit for key, limit in keys.items()):
             raise TooManyRequestsError("Too many failed sign-ins. Wait a minute and try again.")
-        # Counted before the check, so that parallel guesses cannot slip past.
-        _failures[key] = (_failures.get(key, (0, 0))[0] + 1, now)
+        for key in keys:
+            _failures[key] = (_failures.get(key, (0, 0))[0] + 1, now)
 
 
-def sign_in(name: str, password: str) -> dict:
+def _uncount_attempt(keys: dict[tuple, int]) -> None:
+    with _failures_lock:
+        for key in keys:
+            count, at = _failures.get(key, (0, 0))
+            if count > 1:
+                _failures[key] = (count - 1, at)
+            else:
+                _failures.pop(key, None)
+
+
+def sign_in(name: str, password: str, address: str = "") -> dict:
     data = _load()
     if not data["users"]:
         raise UnauthorizedError(
             "No accounts exist yet. Create one with scripts/manage_users.py.", "NO_ACCOUNTS")
     key = name.strip().casefold()
-    _check_not_locked(key)
+    limits = _keys(key, address)
+    _count_attempt(limits)
     account = data["users"].get(key)
     # An unknown name costs the same time as a wrong password.
     salt, expected = (account["password"] if account else _NO_ACCOUNT_HASH).split("$")
-    matches = hmac.compare_digest(_scrypt(password, bytes.fromhex(salt)), bytes.fromhex(expected))
+    if not _password_checks.acquire(timeout=5):
+        _uncount_attempt(limits)
+        raise TooManyRequestsError("Too many people are signing in. Try again in a moment.")
+    try:
+        actual = _scrypt(password, bytes.fromhex(salt))
+    finally:
+        _password_checks.release()
+    matches = hmac.compare_digest(actual, bytes.fromhex(expected))
     if not account or not matches:
         raise UnauthorizedError("The name or password is wrong.", "SIGN_IN_FAILED")
-    with _failures_lock:
-        _failures.pop(key, None)
+    _uncount_attempt(limits)
 
     expires_at = int(time.time()) + SESSION_SECONDS
     payload = base64.urlsafe_b64encode(json.dumps([key, expires_at]).encode()).decode()

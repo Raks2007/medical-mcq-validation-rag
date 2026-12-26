@@ -109,7 +109,7 @@ def test_a_user_can_only_take_tests(taker):
             ("GET", "/overview"), ("GET", "/subjects"), ("GET", "/subjects/1/topics"),
             ("GET", "/questions/"), ("GET", "/questions/1"), ("GET", "/corrections"),
             ("GET", "/questions/1/validation"), ("GET", "/questions/1/corrections"),
-            ("POST", "/generation"), ("POST", "/validation"), ("GET", "/jobs/1")):
+            ("POST", "/generation"), ("GET", "/generation/1"), ("POST", "/validation"), ("GET", "/jobs/1")):
         assert taker.request(method, f"/api/v1{path}", json={}).status_code == 403, path
         if path.startswith("/questions"):
             assert taker.request(method, path, json={}).status_code == 403, path

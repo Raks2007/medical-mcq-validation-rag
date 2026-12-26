@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { OptionList } from '../../components/OptionList.jsx'
 import { ErrorMessage, SourceLabel } from '../../components/Status.jsx'
 import { useAction, useApi } from '../../hooks/useApi.js'
-import { generateQuestion, listSubjects, listTopics } from '../../services/api.js'
+import { listSubjects, listTopics, requestGeneration } from '../../services/api.js'
+import { useGeneration } from './useGeneration.js'
 
 const sourceCount = (item) => item.verified_count + item.ai_checked_count
 const noTopics = async () => ({ items: [] })
@@ -12,28 +13,40 @@ export function GenerationPage() {
   const [subjectId, setSubjectId] = useState('')
   const [topicId, setTopicId] = useState('')
   const [keyword, setKeyword] = useState('')
-  const [result, setResult] = useState(null)
+  // In the address, so that a reload or going back shows the question again.
+  const [params, setParams] = useSearchParams()
+  const requestId = params.get('request')
+  const back = { to: `/generate?${params}`, label: 'Generate' }
+  const generation = useGeneration(requestId)
+  const active = generation?.status === 'queued' || generation?.status === 'running'
+  const result = generation?.status === 'succeeded' ? generation.result : null
   const subjects = useApi(listSubjects, 'subjects')
   const topics = useApi(subjectId ? () => listTopics(subjectId) : noTopics, `topics-${subjectId}`)
-  const generate = useAction(generateQuestion)
+  const generate = useAction(requestGeneration)
   const subject = subjects.data?.items.find((s) => String(s.subject_id) === subjectId)
   const topic = topics.data?.items.find((t) => String(t.topic_id) === topicId)
   const scope = topicId ? topic : subject
+  const all = subjects.data?.items ?? []
+  const groups = [
+    ['Ready', all.filter((s) => sourceCount(s) > 0)],
+    ['No checked questions yet', all.filter((s) => sourceCount(s) === 0)],
+  ]
 
   const submit = async (e) => {
     e.preventDefault()
-    setResult(null)
-    const generated = await generate.run({
+    setParams({})
+    const requested = await generate.run({
       subject_id: Number(subjectId),
       topic_id: topicId ? Number(topicId) : null,
       keyword: keyword.trim() || null,
     })
-    if (generated) setResult(generated)
+    if (requested) setParams({ request: requested.generation_request_id })
   }
 
   return (
     <>
       <h2>Generate a question</h2>
+      <p className="muted">The AI writes a new question from checked ones. This takes about a minute.</p>
       <form className="card" onSubmit={submit}>
         <label className="field">
           Subject
@@ -46,10 +59,14 @@ export function GenerationPage() {
             required
           >
             <option value="">Select a subject</option>
-            {subjects.data?.items.map((s) => (
-              <option key={s.subject_id} value={s.subject_id}>
-                {s.name} ({sourceCount(s)} sources)
-              </option>
+            {groups.map(([label, items]) => items.length > 0 && (
+              <optgroup key={label} label={label}>
+                {items.map((s) => (
+                  <option key={s.subject_id} value={s.subject_id}>
+                    {s.name} ({sourceCount(s)} sources)
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </label>
@@ -71,7 +88,7 @@ export function GenerationPage() {
           </select>
         </label>
         <label className="field">
-          Keyword (optional)
+          Keyword (optional, but gives better questions)
           <input value={keyword} onChange={(e) => setKeyword(e.target.value)} maxLength={200} />
         </label>
         {scope && sourceCount(scope) > 0 && (
@@ -86,8 +103,17 @@ export function GenerationPage() {
           </p>
         )}
         <ErrorMessage error={subjects.error ?? topics.error ?? generate.error} />
-        <button type="submit" disabled={!scope || sourceCount(scope) === 0 || generate.busy}>
-          {generate.busy ? 'Generating…' : 'Generate'}
+        {generation?.error && <p className="notice notice-error" role="alert">{generation.error}</p>}
+        {active && (
+          <p className="notice" role="status">
+            {generation.status === 'running'
+              ? 'The AI is writing your question. This takes about a minute.'
+              : 'Waiting for the background worker. It finishes its current job first.'}{' '}
+            You can keep using the app: the question is saved in the question bank.
+          </p>
+        )}
+        <button type="submit" disabled={!scope || sourceCount(scope) === 0 || generate.busy || active}>
+          {generate.busy || active ? 'Generating…' : 'Generate'}
         </button>
       </form>
 
@@ -118,12 +144,12 @@ export function GenerationPage() {
           <ol>
             {result.sources.map((s) => (
               <li key={s.question_id}>
-                <Link to={`/questions/${s.question_id}`}>{s.question_text}</Link>
+                <Link to={`/questions/${s.question_id}`} state={{ back }}>{s.question_text}</Link>
                 <SourceLabel verified={s.is_human_verified} />
               </li>
             ))}
           </ol>
-          <Link to={`/questions/${result.question_id}`}>Review this question</Link>
+          <Link className="button" to={`/questions/${result.question_id}`} state={{ back }}>Review this question</Link>
         </section>
       )}
     </>

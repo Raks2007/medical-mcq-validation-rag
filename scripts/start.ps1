@@ -9,7 +9,10 @@ if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyCon
     throw "Port $Port is already in use. Stop that program or pass -Port."
 }
 
-if ($Rebuild -or -not (Test-Path (Join-Path $root 'frontend\dist\index.html'))) {
+# Build the website if that was never done or its code changed since.
+$built = Get-Item (Join-Path $root 'frontend\dist\index.html') -ErrorAction SilentlyContinue
+$sources = Get-ChildItem (Join-Path $root 'frontend\src'), (Join-Path $root 'frontend\public'), (Join-Path $root 'frontend\index.html') -Recurse -File -ErrorAction SilentlyContinue
+if ($Rebuild -or -not $built -or ($sources | Where-Object LastWriteTime -gt $built.LastWriteTime)) {
     Push-Location (Join-Path $root 'frontend')
     try {
         if (-not (Test-Path 'node_modules')) { npm.cmd ci }

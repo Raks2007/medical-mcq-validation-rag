@@ -14,7 +14,13 @@
   questions, 34 matched the marked answer, 14 were flagged and 2 were unsure.
 - A test for users: random checked questions, marked on the server. Scores are not stored.
 - Batch checks show their progress and can be stopped. Suggestions can be filtered by who made them.
-- Automated tests for the backend, the website and the database rules.
+- Easier navigation: Home lists the four steps in working order, the menu shows how many
+  suggestions wait, and going back from a question keeps the filters.
+- Temporary public link with `scripts/share.ps1`, checked from outside with a copy of the data.
+- Prepared for the internet: limits on sign-ins and request size, security headers,
+  HTTPS only, internal pages kept local, and generation in the background worker.
+- Automated tests: 114 for the backend, 35 for the website, 153 for the database rules.
+  They are listed in `docs/TEST_CASES.md`.
 - One start script, and a backup script whose output was restored and compared.
 
 ## Pending
@@ -28,7 +34,8 @@
   rewrite medical content without review.
 - **Topics.** 2,608 of 5,001 questions have no topic in the dataset, so they
   are sources only when generating for a whole subject. Assigning topics needs review.
-- **Hosting.** The app runs on one computer. Other users need a server and HTTPS.
+- **Hosting.** The app runs on one computer. The public link is temporary and works only while that
+  computer is on; permanent use needs a server.
 - **Validation quality.** On a random sample of 50 questions, `medgemma:4b` picked the marked answer
   in 30 (60%), another answer in 19 (38%) and none in 1. Its confidence was 90% or more even when
   it differed. So expect about 4 in 10 checked questions to be flagged, many without good reason,

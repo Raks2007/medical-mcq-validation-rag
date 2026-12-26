@@ -52,7 +52,7 @@ class FakeLLM:
 
 @pytest.fixture
 def anonymous():
-    return TestClient(app)
+    return TestClient(app, base_url="http://127.0.0.1")
 
 
 @pytest.fixture(scope="session")
@@ -64,7 +64,7 @@ def admin_token():
 @pytest.fixture
 def client(admin_token):
     """Signed in as the administrator "Dr Test"."""
-    return TestClient(app, headers={"Authorization": f"Bearer {admin_token}"})
+    return TestClient(app, base_url="http://127.0.0.1", headers={"Authorization": f"Bearer {admin_token}"})
 
 
 @pytest.fixture

@@ -76,4 +76,5 @@ export const proposeCorrection = (id, body) => post(`/questions/${id}/correction
 export const decideCorrection = (id, body) => post(`/corrections/${id}/decision`, body)
 export const applyCorrection = (id) => post(`/corrections/${id}/apply`)
 
-export const generateQuestion = (body) => post('/generation', body)
+export const requestGeneration = (body) => post('/generation', body)
+export const getGeneration = (id) => request(`/generation/${id}`)

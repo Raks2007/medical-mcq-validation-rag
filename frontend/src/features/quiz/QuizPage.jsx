@@ -62,7 +62,25 @@ export function QuizPage() {
   const last = index === questions.length - 1
   return (
     <section className="card">
-      <p className="muted">Question {index + 1} of {questions.length}</p>
+      <p className="muted">
+        Question {index + 1} of {questions.length} · {questions.length - unanswered} answered
+      </p>
+      <progress value={questions.length - unanswered} max={questions.length} aria-label="Answered" />
+      <div className="quiz-numbers">
+        {questions.map((q, i) => (
+          <button
+            key={q.question_id}
+            type="button"
+            className={chosen[q.question_id] ? '' : 'secondary'}
+            aria-label={`Question ${i + 1}, ${chosen[q.question_id] ? 'answered' : 'not answered'}`}
+            aria-current={i === index ? 'step' : undefined}
+            disabled={mark.busy}
+            onClick={() => setIndex(i)}
+          >
+            {i + 1}
+          </button>
+        ))}
+      </div>
       <fieldset className="quiz-options" key={question.question_id} disabled={mark.busy}>
         <legend>{question.question_text}</legend>
         {Object.entries(question.options).sort().map(([label, text]) => (

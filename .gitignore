@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Datasets (download separately; train.parquet is over 80 MB)
+/data/**/*.parquet
+
+# Accounts and password hashes
+/backend/users.json*
+
+# Database backups
+/backups/

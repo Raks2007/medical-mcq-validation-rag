@@ -25,7 +25,7 @@ npm.cmd --prefix db/tests test
 ```
 
 The backend tests write data, so they need a separate database whose name ends in `_test`. They refuse any
-other name. See "Tests" in the [README](../README.md).
+other name. See "Tests" in the [setup guide](setup.md).
 
 ## 1. Backend: 114 cases
 

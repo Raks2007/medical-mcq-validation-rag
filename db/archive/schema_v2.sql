@@ -2,10 +2,10 @@
 -- Medical MCQ Validation and RAG Generation System
 -- PostgreSQL schema, V2
 --
--- V2 hardens V1 (db/schema_v1.sql). Design notes: docs/database/schema_v2.md
+-- V2 hardens V1 (db/archive/schema_v1.sql). Design notes: docs/database/schema_v2.md
 --
 -- Requires: PostgreSQL 14+, pgvector 0.5+ (HNSW), pgcrypto.
--- Run in a single transaction:  psql -v ON_ERROR_STOP=1 -1 -f db/schema_v2.sql
+-- Run in a single transaction:  psql -v ON_ERROR_STOP=1 -1 -f db/archive/schema_v2.sql
 --
 -- Tables (11 = V1's 10 + question_corrections):
 --   1. subjects                        (unchanged)

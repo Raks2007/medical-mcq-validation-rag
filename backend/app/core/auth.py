@@ -6,7 +6,7 @@ signed token; its signature covers the password hash, so changing a password or
 removing an account ends its sessions.
 
 The role matrix was confirmed on 25 December 2026 (AR-01, AR-02; see
-docs/STATUS.md); on the same day users were limited to taking tests. Change it
+docs/project-status.md); on the same day users were limited to taking tests. Change it
 only here.
 """
 

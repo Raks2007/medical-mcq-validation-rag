@@ -1,11 +1,11 @@
 # Database Schema V2: Medical MCQ Validation and RAG Generation System
 
-Executable SQL: [`db/schema_v2.sql`](../../db/schema_v2.sql), baseline [`db/schema_v1.sql`](../../db/schema_v1.sql) ([V1 design](schema_v1.md))
+Executable SQL: [`db/archive/schema_v2.sql`](../../db/archive/schema_v2.sql), baseline [`db/archive/schema_v1.sql`](../../db/archive/schema_v1.sql) ([V1 design](schema_v1.md))
 Target: PostgreSQL 14+ with pgvector 0.5+ and pgcrypto.
 Tests: [`db/tests/test_schema_v2.mjs`](../../db/tests/test_schema_v2.mjs). 72 checks, all passing on PostgreSQL 17.5 + pgvector + pgcrypto (PGlite).
 
 ```powershell
-psql -v ON_ERROR_STOP=1 -1 -d mcq -f db/schema_v2.sql
+psql -v ON_ERROR_STOP=1 -1 -d mcq -f db/archive/schema_v2.sql
 ```
 
 ```powershell
@@ -90,7 +90,7 @@ revisions, corrections or references. After that it is retired with `status = 'a
 
 ## 3. Complete revised schema
 
-The full schema is in [`db/schema_v2.sql`](../../db/schema_v2.sql) (about 1,500 lines, run as one transaction).
+The full schema is in [`db/archive/schema_v2.sql`](../../db/archive/schema_v2.sql) (about 1,500 lines, run as one transaction).
 Column-level changes relative to V1:
 
 | Table | Added | Removed / moved | Changed |

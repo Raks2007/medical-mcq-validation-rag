@@ -1,14 +1,14 @@
 # Database Schema V1: Medical MCQ Validation and RAG Generation System
 
-Executable SQL: [`db/schema_v1.sql`](../../db/schema_v1.sql)
+Executable SQL: [`db/archive/schema_v1.sql`](../../db/archive/schema_v1.sql)
 Target: PostgreSQL 14+ with pgvector 0.5+ (HNSW). Tested on PostgreSQL 17.5 with pgvector (PGlite).
 
 ```powershell
-psql -v ON_ERROR_STOP=1 -1 -d mcq -f db/schema_v1.sql
+psql -v ON_ERROR_STOP=1 -1 -d mcq -f db/archive/schema_v1.sql
 ```
 
 > **Provenance.** This schema was written from Prompt 02 in the
-> [prompt playbook](../prompts/antigravity_prompt_playbook.md) and the V1 requirements brief. It is the
+> [prompt playbook](../design/prompt-playbook.md) and the V1 requirements brief. It is the
 > baseline that the V2 hardening work (hash integrity, embedding concurrency, audit
 > immutability, job leasing) will build on.
 

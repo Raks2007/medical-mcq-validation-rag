@@ -7,7 +7,7 @@
 | [`db/tests/test_schema_v3.sql`](../../db/tests/test_schema_v3.sql) | 64 targeted SQL test cases (psql or PGlite) |
 | [`db/tests/run_sql_tests.mjs`](../../db/tests/run_sql_tests.mjs) | PGlite runner for the SQL tests |
 
-Baseline: [V2 schema](../../db/schema_v2.sql) / [V2 design](schema_v2.md). V3 is targeted hardening. The 11 tables,
+Baseline: [V2 schema](../../db/archive/schema_v2.sql) / [V2 design](schema_v2.md). V3 is targeted hardening. The 11 tables,
 their names, relationships, the hash/version design and all V2 workflows are kept.
 
 ```powershell

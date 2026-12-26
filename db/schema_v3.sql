@@ -2,7 +2,7 @@
 -- Medical MCQ Validation and RAG Generation System
 -- PostgreSQL schema, V3
 --
--- V3 hardens V2 (db/schema_v2.sql). Design notes: docs/database/schema_v3.md
+-- V3 hardens V2 (db/archive/schema_v2.sql). Design notes: docs/database/schema_v3.md
 --
 -- Requires: PostgreSQL 14+, pgvector 0.5+ (HNSW), pgcrypto.
 -- Prerequisite: db/roles_v3.sql (roles mcq_owner / mcq_app, extensions,

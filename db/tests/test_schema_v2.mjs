@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 
 const db = new PGlite({ extensions: { vector, pgcrypto } });
 if (process.argv[3]) await db.exec(readFileSync(process.argv[3], 'utf8'));  // optional prelude, e.g. roles_v3.sql
-await db.exec('BEGIN;' + readFileSync(process.argv[2] ?? new URL('../schema_v2.sql', import.meta.url), 'utf8') + 'COMMIT;');
+await db.exec('BEGIN;' + readFileSync(process.argv[2] ?? new URL('../archive/schema_v2.sql', import.meta.url), 'utf8') + 'COMMIT;');
 console.log('schema loaded, tables =',
   (await db.query(`select count(*)::int n from information_schema.tables where table_schema='public'`)).rows[0].n);
 

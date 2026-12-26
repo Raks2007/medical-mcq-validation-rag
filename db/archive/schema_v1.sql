@@ -3,7 +3,7 @@
 -- PostgreSQL schema, V1
 --
 -- Requires: PostgreSQL 14+ and pgvector 0.5+ (for HNSW indexes).
--- Run in a single transaction:  psql -v ON_ERROR_STOP=1 -1 -f db/schema_v1.sql
+-- Run in a single transaction:  psql -v ON_ERROR_STOP=1 -1 -f db/archive/schema_v1.sql
 --
 -- Tables (10):
 --   1. subjects                       reference data: medical subjects

@@ -4,7 +4,7 @@ param([int]$Port = 8000, [switch]$Rebuild)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $python = Join-Path $root 'backend\.venv\Scripts\python.exe'
-if (-not (Test-Path $python)) { throw 'backend\.venv is missing. See README.md.' }
+if (-not (Test-Path $python)) { throw 'backend\.venv is missing. See docs/setup.md.' }
 if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
     throw "Port $Port is already in use. Stop that program or pass -Port."
 }

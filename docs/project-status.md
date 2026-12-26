@@ -1,4 +1,6 @@
-# Status (25 December 2026)
+# Project status
+
+Last updated: 26 December 2026. [Back to the documentation](README.md)
 
 ## Completed
 
@@ -20,10 +22,10 @@
 - Prepared for the internet: limits on sign-ins and request size, security headers,
   HTTPS only, internal pages kept local, and generation in the background worker.
 - Automated tests: 114 for the backend, 35 for the website, 153 for the database rules.
-  They are listed in `docs/TEST_CASES.md`.
+  They are listed in [test-cases.md](test-cases.md).
 - One start script, and a backup script whose output was restored and compared.
 
-## Pending
+## Known limits and next steps
 
 - **AI checks.** Sources for generation come from AI-checked or human-verified questions. Few
   questions are checked so far; it takes about 24 seconds each, so run it one subject at a time.
@@ -42,8 +44,6 @@
   and some AI-checked answers to be wrong. A stronger model would do better
   (`scripts/evaluate_validator.py` compares them).
 - Claude has been tested only against simulated responses.
-- Cleanup: `mcq_api` has an extra EXECUTE grant on `lock_leased_job()` that is not in the
-  schema files. It is unused and can be revoked by the owner.
 
 ## Confirmed decisions (25 December 2026)
 
@@ -52,8 +52,7 @@
 - Reviewers may approve their own corrections (AR-02).
 - Verifying a sample of the questions is enough; the rest are not human verified.
 - Questions may be sources without human review if the AI, not shown the marked answer, chose the
-  same one. They are labelled "AI-checked", never "verified". Decided by the project owner; the
-  mentor still has to be told.
+  same one. They are labelled "AI-checked", never "verified". Decided by the project owner.
 
 ## Choices to confirm
 

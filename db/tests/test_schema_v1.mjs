@@ -2,7 +2,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { vector } from '@electric-sql/pglite/vector';
 import { readFileSync } from 'node:fs';
 
-const schema = readFileSync(process.argv[2] ?? new URL('../schema_v1.sql', import.meta.url), 'utf8');
+const schema = readFileSync(process.argv[2] ?? new URL('../archive/schema_v1.sql', import.meta.url), 'utf8');
 const db = new PGlite({ extensions: { vector } });
 console.log((await db.query('select version()')).rows[0].version);
 
